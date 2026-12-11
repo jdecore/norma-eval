@@ -168,6 +168,7 @@ export default function App() {
 
   const [selectedPdf, setSelectedPdf] = useState<string>(SAMPLE_PDFS[0].id);
   const [result, setResult] = useState<FullEvaluation>(() => evaluateLocally(SAMPLE_PDFS[0].query));
+  const [hasRun, setHasRun] = useState<boolean>(false);
   const [engineMode, setEngineMode] = useState<'fastapi' | 'browser_onnx' | 'local'>('local');
   const [loading, setLoading] = useState(false);
 
@@ -234,6 +235,7 @@ export default function App() {
           preview: current.query,
         };
         setResult(neural);
+        setHasRun(true);
       }
     } catch {
       setOnnxStatus('Render está despertando; vuelve a pulsar en unos segundos.');
@@ -244,6 +246,7 @@ export default function App() {
 
   async function runSamplePdf(sample: (typeof SAMPLE_PDFS)[number]) {
     setSelectedPdf(sample.id);
+    setHasRun(true);
     setLoading(true);
 
     if (isBrowserModelReady() && liveArticles.length > 0) {
@@ -781,8 +784,19 @@ claude mcp add --transport http norma-eval-bcn "${API_BASE}/mcp"
                 </div>
               )}
 
-              {/* PROCESO EN TIEMPO REAL DEL MODELO */}
-              <div className="border border-[#ddd7c8] bg-[#faf9f5] p-5">
+              {!hasRun && !loading ? (
+                <div className="flex min-h-[260px] flex-col items-center justify-center border border-dashed border-[#ddd7c8] bg-[#faf9f5] p-8 text-center">
+                  <div className="text-lg font-bold text-[#161513]">Esperando ejecución en vivo</div>
+                  <p className="mt-2 max-w-md text-base text-[#6b6862]">
+                    Pulsa <strong>Activar modelo ONNX local</strong> (izquierda) para descargar{' '}
+                    <code className="font-mono-tabular text-[#161513]">{BROWSER_MODEL_ID}</code> en tu navegador y ver
+                    el proceso real aquí.
+                  </p>
+                </div>
+              ) : (
+                <>
+                  {/* PROCESO EN TIEMPO REAL DEL MODELO */}
+                  <div className="border border-[#ddd7c8] bg-[#faf9f5] p-5">
                 <div className="flex flex-wrap items-center justify-between gap-2 border-b border-[#ddd7c8] pb-3">
                   <div>
                     <div className="text-sm font-bold text-[#3d7a3a]">Proceso en tiempo real del modelo</div>
@@ -864,6 +878,8 @@ claude mcp add --transport http norma-eval-bcn "${API_BASE}/mcp"
                   </p>
                 )}
               </div>
+                </>
+              )}
             </div>
           </div>
         </section>
