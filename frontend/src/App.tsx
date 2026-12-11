@@ -11,6 +11,70 @@ const API_BASE = (
   (import.meta.env.VITE_API_URL as string | undefined) || 'https://norma-eval.onrender.com'
 ).replace(/\/$/, '');
 
+const CLP_PER_USD = 940;
+const INPUT_TOKENS_PER_QUERY = 4000;
+const OUTPUT_TOKENS_PER_QUERY = 800;
+
+interface ModelPricing {
+  id: string;
+  provider: string;
+  name: string;
+  inputPerMTok: number;
+  outputPerMTok: number;
+  url: string;
+}
+
+const REAL_API_MODELS: ModelPricing[] = [
+  {
+    id: 'gemini-4-neon',
+    provider: 'Google',
+    name: 'Gemini 4 Neon',
+    inputPerMTok: 3.0,
+    outputPerMTok: 15.0,
+    url: 'https://aistudio.google.com/docs/models/gemini-4-neon',
+  },
+  {
+    id: 'gemini-4-hydrogen',
+    provider: 'Google',
+    name: 'Gemini 4 Hydrogen',
+    inputPerMTok: 1.5,
+    outputPerMTok: 7.5,
+    url: 'https://aistudio.google.com/docs/models/gemini-4-hydrogen',
+  },
+  {
+    id: 'claude-sonnet-5-5',
+    provider: 'Anthropic',
+    name: 'Claude Sonnet 5.5',
+    inputPerMTok: 2.0,
+    outputPerMTok: 10.0,
+    url: 'https://platform.claude.com/docs/en/about-claude/pricing',
+  },
+  {
+    id: 'claude-opus-5-5',
+    provider: 'Anthropic',
+    name: 'Claude Opus 5.5',
+    inputPerMTok: 4.0,
+    outputPerMTok: 20.0,
+    url: 'https://platform.claude.com/docs/en/about-claude/pricing',
+  },
+  {
+    id: 'gpt-6-2-sol',
+    provider: 'OpenAI',
+    name: 'gpt-6.2-sol',
+    inputPerMTok: 2.0,
+    outputPerMTok: 10.0,
+    url: 'https://platform.openai.com/docs/pricing',
+  },
+  {
+    id: 'gpt-6-3-astra',
+    provider: 'OpenAI',
+    name: 'gpt-6.3-astra',
+    inputPerMTok: 8.0,
+    outputPerMTok: 40.0,
+    url: 'https://platform.openai.com/docs/pricing',
+  },
+];
+
 function Cite({ href, label }: { href: string; label: string }) {
   return (
     <a
@@ -58,11 +122,16 @@ export default function App() {
   const [onnxStatus, setOnnxStatus] = useState('No descargado todavía (corre en tu computador vía WASM/ONNX)');
   const [onnxReady, setOnnxReady] = useState(false);
 
-  // Simulador en Pesos Chilenos (CLP)
+  // Simulador en Pesos Chilenos (CLP) con precios oficiales de API (dic 2026)
   const [municipalities, setMunicipalities] = useState<number>(23);
   const [dossiersPerMuni, setDossiersPerMuni] = useState<number>(180);
-  const [costPerQueryClp, setCostPerQueryClp] = useState<number>(17); // Supuesto configurable en CLP
+  const [selectedModelId, setSelectedModelId] = useState<string>('gemini-4-neon');
   const [localFilterPct, setLocalFilterPct] = useState<number>(38); // Benchmark Jev en Revi (38%)
+
+  const selectedModel = useMemo(
+    () => REAL_API_MODELS.find((m) => m.id === selectedModelId) ?? REAL_API_MODELS[0],
+    [selectedModelId]
+  );
 
   useEffect(() => {
     let active = true;
@@ -147,19 +216,24 @@ export default function App() {
   const sim = useMemo(() => {
     const queriesPerDossier = 8;
     const totalQueries = municipalities * dossiersPerMuni * queriesPerDossier;
-    const baselineClp = totalQueries * costPerQueryClp;
+    const costPerQueryUsd =
+      (INPUT_TOKENS_PER_QUERY / 1_000_000) * selectedModel.inputPerMTok +
+      (OUTPUT_TOKENS_PER_QUERY / 1_000_000) * selectedModel.outputPerMTok;
+    const costPerQueryClp = costPerQueryUsd * CLP_PER_USD;
+    const baselineClp = Math.round(totalQueries * costPerQueryClp);
     const localResolved = Math.round(totalQueries * (localFilterPct / 100));
-    const optimizedClp = (totalQueries - localResolved) * costPerQueryClp;
+    const optimizedClp = Math.round((totalQueries - localResolved) * costPerQueryClp);
     const monthlySavingsClp = baselineClp - optimizedClp;
     return {
       totalQueries,
       localResolved,
+      costPerQueryClp: Number(costPerQueryClp.toFixed(1)),
       baselineClp,
       optimizedClp,
       monthlySavingsClp,
       annualSavingsClp: monthlySavingsClp * 12,
     };
-  }, [municipalities, dossiersPerMuni, costPerQueryClp, localFilterPct]);
+  }, [municipalities, dossiersPerMuni, selectedModel, localFilterPct]);
 
   const agentMarkdown = useMemo(
     () => `# NormaEval — Agent View
@@ -168,9 +242,9 @@ export default function App() {
 - **Modelo neuronal local en navegador:** ${onnxReady ? `${BROWSER_MODEL_ID} (activo en WASM/ONNX)` : 'disponible para descarga local en navegador'}
 - **Consulta activa:** ${query}
 - **Resultado:** ${result.route} · ${result.verdict} · Confianza ${Math.round(result.confidence * 100)}%
-- **Simulador (${municipalities} municipios, ${localFilterPct}% ahorro, $${costPerQueryClp} CLP/consulta):** ahorro estimado de $${sim.monthlySavingsClp.toLocaleString('es-CL')} CLP/mes ($${sim.annualSavingsClp.toLocaleString('es-CL')} CLP/año).
+- **Simulador (${municipalities} municipios, ${selectedModel.name} $${selectedModel.inputPerMTok}/$${selectedModel.outputPerMTok} MTok, ${localFilterPct}% ahorro):** ahorro estimado de $${sim.monthlySavingsClp.toLocaleString('es-CL')} CLP/mes ($${sim.annualSavingsClp.toLocaleString('es-CL')} CLP/año).
 `,
-    [bcnStatus, liveArticles.length, onnxReady, query, result, municipalities, localFilterPct, costPerQueryClp, sim]
+    [bcnStatus, liveArticles.length, onnxReady, query, result, municipalities, selectedModel, localFilterPct, sim]
   );
 
   if (viewMode === 'agent') {
@@ -499,9 +573,33 @@ export default function App() {
               Desenlace: impacto en pesos chilenos (23 → 100 municipios).
             </h2>
             <p className="mt-4 text-base leading-relaxed text-[#6b6862]">
-              El costo por consulta en CLP es un <strong>supuesto editable</strong> para simular tu operación. Elige un
-              benchmark real publicado o ajusta los controles:
+              Cálculo real con <strong>tarifas oficiales de API (dic 2026)</strong> sobre 4.000 tokens de entrada +
+              800 de salida por consulta RAG (conversión 1 USD = {CLP_PER_USD} CLP). Elige el modelo LLM y el benchmark:
             </p>
+
+            <div className="mt-4 grid grid-cols-2 gap-2 sm:grid-cols-3">
+              {REAL_API_MODELS.map((m) => {
+                const active = m.id === selectedModel.id;
+                return (
+                  <button
+                    key={m.id}
+                    type="button"
+                    aria-pressed={active}
+                    onClick={() => setSelectedModelId(m.id)}
+                    className={`border px-3 py-2 text-left text-sm transition ${
+                      active
+                        ? 'border-[#3d7a3a] bg-[#e3ebd9] font-bold text-[#161513]'
+                        : 'border-[#ddd7c8] bg-[#f7f5f0] text-[#161513] hover:border-[#3d7a3a]'
+                    }`}
+                  >
+                    <div>{m.name}</div>
+                    <div className="font-mono-tabular text-xs text-[#6b6862]">
+                      ${m.inputPerMTok} / ${m.outputPerMTok} MTok
+                    </div>
+                  </button>
+                );
+              })}
+            </div>
 
             <div className="mt-4 flex flex-wrap gap-2">
               <button
@@ -527,7 +625,7 @@ export default function App() {
               </button>
             </div>
 
-            <div className="mt-7 space-y-5">
+            <div className="mt-6 space-y-5">
               <div>
                 <div className="flex justify-between text-base font-semibold">
                   <label htmlFor="munis-range">
@@ -565,22 +663,6 @@ export default function App() {
 
               <div>
                 <div className="flex justify-between text-base font-semibold">
-                  <label htmlFor="cost-range">Costo por consulta LLM sin filtro (CLP)</label>
-                  <span className="font-mono-tabular text-[#3d7a3a]">${costPerQueryClp} CLP</span>
-                </div>
-                <input
-                  id="cost-range"
-                  type="range"
-                  min={5}
-                  max={50}
-                  value={costPerQueryClp}
-                  onChange={(e) => setCostPerQueryClp(Number(e.target.value))}
-                  className="mt-2 w-full accent-[#3d7a3a]"
-                />
-              </div>
-
-              <div>
-                <div className="flex justify-between text-base font-semibold">
                   <label htmlFor="filter-range">% resuelto por switch local</label>
                   <span className="font-mono-tabular text-[#3d7a3a]">{localFilterPct}%</span>
                 </div>
@@ -593,6 +675,13 @@ export default function App() {
                   onChange={(e) => setLocalFilterPct(Number(e.target.value))}
                   className="mt-2 w-full accent-[#3d7a3a]"
                 />
+              </div>
+
+              <div className="border-t border-[#ddd7c8] pt-3 text-sm text-[#6b6862]">
+                Tarifa activa: <strong className="text-[#161513]">{selectedModel.name}</strong> ($
+                {selectedModel.inputPerMTok} in / ${selectedModel.outputPerMTok} out por 1M tokens →{' '}
+                <strong className="font-mono-tabular text-[#161513]">${sim.costPerQueryClp} CLP/consulta</strong>)
+                <Cite href={selectedModel.url} label="Pricing oficial" />
               </div>
             </div>
           </div>
