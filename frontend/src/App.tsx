@@ -177,10 +177,10 @@ export default function App() {
         <section id="inicio" className="grid grid-cols-1 gap-3 lg:grid-cols-2">
           <div className="flex flex-col justify-center bg-[#f7f5f0] px-8 py-14 sm:px-12">
             <h2 className="font-heavy-native text-4xl text-[#161513] sm:text-5xl">
-              Inicio: escalar de 23 a 75 municipios rompe el costo.
+              Inicio: escalar de 23 a 100 municipios rompe el costo.
             </h2>
             <p className="mt-5 text-lg leading-relaxed text-[#6b6862]">
-              Cuando un asistente municipal pasa de 23 a 75 comunas, mandar cada pregunta de expedientes a un LLM
+              Cuando un asistente municipal pasa de 23 a 100 comunas, mandar cada pregunta de expedientes a un LLM
               grande multiplica la factura de tokens. Peor aún: si un PRC local contradice la OGUC o el usuario pregunta
               por un artículo inexistente, el modelo tiende a inventar.
             </p>
@@ -368,11 +368,11 @@ export default function App() {
           </div>
         </section>
 
-        {/* ACTO 3: DESENLACE — SIMULADOR DE AHORRO 23 -> 75 MUNICIPIOS */}
+        {/* ACTO 3: DESENLACE — SIMULADOR DE AHORRO 23 -> 100 MUNICIPIOS */}
         <section id="desenlace" className="grid grid-cols-1 gap-3 lg:grid-cols-2">
           <div className="bg-[#faf9f5] px-8 py-14 sm:px-12">
             <h2 className="font-heavy-native text-4xl text-[#161513]">
-              Desenlace: cuánto ahorra a escala (23 → 75 municipios).
+              Desenlace: cuánto ahorra a escala (23 → 100 municipios).
             </h2>
             <p className="mt-4 text-lg leading-relaxed text-[#6b6862]">
               Ajusta el número de municipios y el porcentaje de consultas resueltas por el clasificador local de 380M
@@ -389,7 +389,7 @@ export default function App() {
                   id="munis-range"
                   type="range"
                   min={10}
-                  max={75}
+                  max={100}
                   value={municipalities}
                   onChange={(e) => setMunicipalities(Number(e.target.value))}
                   className="mt-2 w-full accent-[#3d7a3a]"
