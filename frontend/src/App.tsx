@@ -1,6 +1,7 @@
-import { useEffect, useMemo, useState, type ChangeEvent } from 'react';
+import { useEffect, useMemo, useState } from 'react';
 import { evaluateLocally, type EvaluationResult, type NormativeCitation } from './engine';
 import {
+  BROWSER_MODEL_ID,
   evaluateWithBrowserNeuralModel,
   isBrowserModelReady,
   loadBrowserNeuralModel,
@@ -169,7 +170,6 @@ export default function App() {
   const [result, setResult] = useState<FullEvaluation>(() => evaluateLocally(SAMPLE_PDFS[0].query));
   const [engineMode, setEngineMode] = useState<'fastapi' | 'browser_onnx' | 'local'>('local');
   const [loading, setLoading] = useState(false);
-  const [uploadError, setUploadError] = useState<string | null>(null);
 
   const [onnxLoading, setOnnxLoading] = useState(false);
   const [onnxProgress, setOnnxProgress] = useState(0);
@@ -232,7 +232,6 @@ export default function App() {
 
   async function runSamplePdf(sample: (typeof SAMPLE_PDFS)[number]) {
     setSelectedPdf(sample.id);
-    setUploadError(null);
     setLoading(true);
 
     if (isBrowserModelReady() && liveArticles.length > 0) {
@@ -285,33 +284,6 @@ export default function App() {
     setResult(fallback);
     setEngineMode('local');
     setLoading(false);
-  }
-
-  async function handlePdfUpload(e: ChangeEvent<HTMLInputElement>) {
-    const file = e.target.files?.[0];
-    if (!file) return;
-    setSelectedPdf('custom-upload');
-    setUploadError(null);
-    setLoading(true);
-    try {
-      const formData = new FormData();
-      formData.append('file', file);
-      const res = await fetch(`${API_BASE}/api/analyze-pdf`, {
-        method: 'POST',
-        body: formData,
-      });
-      if (!res.ok) {
-        const err = (await res.json().catch(() => ({}))) as { detail?: string };
-        throw new Error(err.detail || `Error HTTP ${res.status}`);
-      }
-      const data = (await res.json()) as FullEvaluation;
-      setResult(data);
-      setEngineMode('fastapi');
-    } catch (err) {
-      setUploadError(err instanceof Error ? err.message : 'No se pudo procesar el PDF en Render.');
-    } finally {
-      setLoading(false);
-    }
   }
 
   async function handleTestLiveMcp() {
@@ -500,12 +472,12 @@ export default function App() {
           <div className="flex flex-col justify-between bg-[#faf9f5] px-8 py-12 lg:col-span-5 sm:px-10">
             <div>
               <h2 className="font-heavy-native text-4xl text-[#161513]">
-                Nudo: sube un PDF real o elige uno de los 5 expedientes.
+                Nudo: activa el modelo local y prueba 5 expedientes reales.
               </h2>
 
               <div className="mt-5 border border-[#3d7a3a] bg-[#e3ebd9] p-4">
                 <div className="flex items-center justify-between gap-2 text-sm font-bold text-[#161513]">
-                  <span>Modelo neuronal ONNX en tu computador</span>
+                  <span>Modelo ONNX local: {BROWSER_MODEL_ID}</span>
                   <span className="font-mono-tabular text-[#2f5f2d]">{onnxReady ? 'Activo' : `${onnxProgress}%`}</span>
                 </div>
                 <p className="mt-1 text-sm text-[#161513]">{onnxStatus}</p>
@@ -529,24 +501,6 @@ export default function App() {
                       ? `Descargando pesos ONNX (${onnxProgress}%)...`
                       : 'Descargar y correr modelo neuronal ONNX local'}
                 </button>
-              </div>
-
-              <div className="mt-4 border-2 border-dashed border-[#3d7a3a] bg-[#e3ebd9]/60 p-4">
-                <label htmlFor="pdf-upload" className="block text-base font-bold text-[#161513]">
-                  Subir tu propio PDF (máx. 10 MB)
-                </label>
-                <p className="mt-1 text-sm text-[#6b6862]">
-                  Se envía en vivo a FastAPI (<code className="font-mono-tabular">pypdf</code>) para extraer texto y
-                  enrutarlo.
-                </p>
-                <input
-                  id="pdf-upload"
-                  type="file"
-                  accept="application/pdf"
-                  onChange={(e) => void handlePdfUpload(e)}
-                  className="mt-3 block w-full text-sm text-[#161513] file:mr-3 file:border-0 file:bg-[#3d7a3a] file:px-4 file:py-2 file:text-sm file:font-semibold file:text-[#f7f5f0] hover:file:bg-[#2f5f2d]"
-                />
-                {uploadError && <p className="mt-2 text-sm font-semibold text-[#b54836]">{uploadError}</p>}
               </div>
 
               <div className="mt-4 flex flex-col gap-2">
@@ -603,37 +557,48 @@ export default function App() {
                 </div>
               )}
 
-              {/* COMPARACIÓN DIRECTA: SIN ROUTER vs CON ROUTER */}
-              <div className="grid grid-cols-1 gap-3 sm:grid-cols-2">
-                <div className="border border-[#ddd7c8] bg-[#faf9f5] p-5">
-                  <div className="text-sm font-bold text-[#b54836]">Sin router (100% Google Cloud)</div>
-                  <div className="font-mono-tabular mt-2 text-3xl font-bold text-[#161513]">
-                    ${sim.costPerQueryClp} CLP
+              {/* PROCESO EN TIEMPO REAL DEL MODELO */}
+              <div className="border border-[#ddd7c8] bg-[#faf9f5] p-5">
+                <div className="flex flex-wrap items-center justify-between gap-2 border-b border-[#ddd7c8] pb-3">
+                  <div>
+                    <div className="text-sm font-bold text-[#3d7a3a]">Proceso en tiempo real del modelo</div>
+                    <div className="font-mono-tabular mt-0.5 text-base font-bold text-[#161513]">
+                      {result.model_id} · {result.latency_ms} ms
+                    </div>
                   </div>
-                  <p className="mt-2 text-base text-[#6b6862]">
-                    Envía las <strong>50 tools</strong> y el contexto completo directo a {selectedModel.name}.
-                  </p>
+                  <span
+                    className={`font-mono-tabular px-3 py-1 text-sm font-bold ${
+                      result.verdict === 'PASS'
+                        ? 'bg-[#e3ebd9] text-[#2f5f2d]'
+                        : result.verdict === 'OUT_OF_SCOPE'
+                          ? 'bg-[#f2dcd4] text-[#b54836]'
+                          : 'bg-[#ede9e0] text-[#161513]'
+                    }`}
+                  >
+                    {result.verdict} · {Math.round(result.confidence * 100)}%
+                  </span>
                 </div>
 
-                <div className="border-2 border-[#3d7a3a] bg-[#e3ebd9] p-5">
-                  <div className="text-sm font-bold text-[#2f5f2d]">Con router local ({result.domain})</div>
-                  <div className="font-mono-tabular mt-2 text-3xl font-bold text-[#161513]">
-                    {result.saved_llm_call ? '$0 CLP' : `$${sim.costPerQueryClp} CLP`}
-                  </div>
-                  <p className="mt-2 text-base text-[#161513]">
+                <ol className="mt-4 space-y-3 text-base text-[#161513]">
+                  <li>
+                    <strong>1. Expediente leído:</strong>{' '}
+                    <span className="text-[#6b6862]">
+                      {result.pdf_meta?.filename ?? SAMPLE_PDFS[0].filename}
+                    </span>
+                  </li>
+                  <li>
+                    <strong>2. Clasificación y routing:</strong> Dominio{' '}
+                    <code className="font-mono-tabular font-bold text-[#3d7a3a]">{result.domain}</code> →{' '}
+                    <strong>{result.route.replaceAll('_', ' ')}</strong> ({result.tools_after} de 50 tools activas).
+                  </li>
+                  <li>
+                    <strong>3. Decisión de costo:</strong>{' '}
                     {result.saved_llm_call
-                      ? `Resuelto local (${result.tools_after} tools activas) en ${result.latency_ms} ms.`
-                      : `Conflicto real: escala a ${selectedModel.name} con ${result.tools_after} tools.`}
-                  </p>
-                </div>
+                      ? 'Resuelto localmente sin llamar al LLM en la nube.'
+                      : `Escalado a ${selectedModel.name} por conflicto normativo real.`}
+                  </li>
+                </ol>
               </div>
-
-              {result.pdf_meta && (
-                <div className="mt-4 border border-[#ddd7c8] bg-[#faf9f5] p-4 text-sm text-[#6b6862]">
-                  Archivo procesado: <strong className="text-[#161513]">{result.pdf_meta.filename}</strong> (
-                  {result.pdf_meta.pages} pág. · {result.pdf_meta.chars_extracted} caracteres extraídos)
-                </div>
-              )}
 
               <p className="mt-4 text-base leading-relaxed text-[#161513]">{result.explanation}</p>
 
