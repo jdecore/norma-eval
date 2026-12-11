@@ -112,25 +112,25 @@ const REAL_API_MODELS: ModelPricing[] = [
 
 const LOCAL_STACK_TABLE = [
   {
-    task: 'Clasificar archivos PDF y filtrar chunks RAG',
-    model: 'vllm-sr/vela3.1-fast (380M) o MNN-Pocket-0.3B-Dec (173 MB)',
-    hardware: 'CPU estándar (4 vCPU, 2 GB RAM · sin GPU)',
-    impact: 'BipBop midió 43% menos tokens de entrada en 20 consultas de Puerto Varas con filtrado previo',
-    url: 'https://bipbop.cl/blog/jevi-jev-bajo-el-38-del-costo-en-revi',
+    tier: 'Pequeño (381M)',
+    task: 'Routing en español, clasificación de PDFs y filtro de chunks RAG',
+    model: 'vllm-sr/vela3.1-pico-380m (Apache-2.0)',
+    hardware: '606 MB INT8 ONNX · ~1 GB RAM en CPU (sin GPU)',
+    url: 'https://huggingface.co/vllm-sr/vela3.1-pico-380m',
   },
   {
-    task: 'Enrutar dominio (DOM vs. DGA vs. Conflicto)',
-    model: 'fastino/GLiDE-0.4B (395M)',
-    hardware: 'GPU chica (<2 GB VRAM, ej. L4/T4) o CPU',
-    impact: 'Agrupa herramientas por dominio antes de pasarlas al LLM',
-    url: 'https://huggingface.co/fastino/GLiDE-0.4B',
+    tier: 'Mediano (4B)',
+    task: 'Tool calling estructurado, síntesis RAG y lectura de PDFs escaneados',
+    model: 'Qwen/Qwen3.5-4B (Apache-2.0)',
+    hardware: '3.01 GB Q4_K_M · ~4–5 GB RAM/VRAM',
+    url: 'https://huggingface.co/Qwen/Qwen3.5-4B',
   },
   {
-    task: 'Conflictos legales complejos (PRC vs. OGUC)',
-    model: 'Gemini 4 Neon / Hydrogen (Google Cloud)',
-    hardware: 'API Vertex AI',
-    impact: 'Se invoca solo cuando el router detecta ambigüedad o conflicto normativo',
-    url: 'https://aistudio.google.com/docs/models/gemini-4-neon',
+    tier: 'Grande local (12B)',
+    task: 'Razonamiento legal multi-documento y borrador de informes técnicos (DOM/DGA)',
+    model: 'google/gemma-4-12B-it (Apache-2.0)',
+    hardware: '6.98 GB Q4_0 · ~8–10 GB RAM/VRAM',
+    url: 'https://huggingface.co/google/gemma-4-12B-it',
   },
 ];
 
@@ -456,26 +456,38 @@ export default function App() {
         <section id="inicio" className="grid grid-cols-1 gap-3 lg:grid-cols-2">
           <div className="flex flex-col justify-center bg-[#f7f5f0] px-8 py-14 sm:px-12">
             <h2 className="font-heavy-native text-4xl text-[#161513] sm:text-5xl">
-              Inicio: escalar en Google Cloud de 23 a 100 municipios multiplica el gasto.
+              Inicio: escalar solo con APIs en la nube dispara el costo por token.
             </h2>
             <p className="mt-5 text-lg leading-relaxed text-[#6b6862]">
-              Revi opera en <strong>23 municipalidades</strong> rumbo a <strong>100 a fines de 2027</strong>
-              <Cite href="https://app.ia-revi.cl/" label="ia-revi.cl" /> y en la <strong>DGA (Celeste)</strong>. En su
-              blog mostraron que el mayor gasto son los tokens de entrada (4.3M input vs. 45k output) y que Jev bajó{' '}
-              <strong>38%</strong> el costo, pero falló eligiendo entre ~50 tools (4/10) y podando historial de
-              subagentes
-              <Cite href="https://bipbop.cl/blog/jevi-jev-bajo-el-38-del-costo-en-revi" label="BipBop Blog" />.
+              En Revi el gasto está concentrado en los tokens de entrada (4.3M input vs. 45k output)
+              <Cite href="https://bipbop.cl/blog/jevi-jev-bajo-el-38-del-costo-en-revi" label="BipBop Blog" /> y la
+              propia documentación de Anthropic señala que el tokenizador de Claude 4.7+ genera ~30% más tokens por el
+              mismo texto
+              <Cite href="https://platform.claude.com/docs/en/about-claude/pricing" label="Anthropic" />. Pasar de{' '}
+              <strong>23 a 100 municipios</strong>
+              <Cite href="https://app.ia-revi.cl/" label="ia-revi.cl" /> hace necesario combinar modelos locales
+              Apache-2.0 con la nube.
             </p>
           </div>
 
           <div className="flex flex-col justify-center bg-[#ede9e0] px-8 py-14 sm:px-12">
             <h3 className="text-3xl font-bold tracking-tight text-[#161513]">
-              La regla simple: lo repetitivo corre local, lo ambiguo sube a Google Cloud.
+              Problemas reales encontrados en el ecosistema
             </h3>
-            <p className="mt-4 text-lg leading-relaxed text-[#161513]">
-              En vez de enviar cada PDF y 50 herramientas a Vertex AI / Gemini, un router pequeño (&le;400M) clasifica
-              en milisegundos, resuelve lo claro a <strong>$0 por llamada</strong> y solo escala los conflictos reales.
-            </p>
+            <ul className="mt-4 space-y-3 text-base leading-relaxed text-[#161513]">
+              <li>
+                <strong>Selección de ~50 tools:</strong> Jev acertó solo <strong>4/10</strong> veces en las pruebas de
+                BipBop.
+              </li>
+              <li>
+                <strong>Poda de historial en subagentes:</strong> subió el costo <strong>7%</strong> y bajó la precisión
+                (21/45 vs. 24/45).
+              </li>
+              <li>
+                <strong>Cuello de botella en DGA (Celeste):</strong> decenas de miles de carpetas de derechos de agua
+                esperando revisión técnica.
+              </li>
+            </ul>
           </div>
         </section>
 
@@ -659,25 +671,25 @@ export default function App() {
           </div>
         </section>
 
-        {/* HARDWARE, MODELOS LOCALES Y TAREAS */}
+        {/* HARDWARE, MODELOS LOCALES PEQUEÑOS / MEDIANOS / GRANDES */}
         <section id="hardware" className="bg-[#faf9f5] px-8 py-14 sm:px-12">
           <h2 className="font-heavy-native text-3xl text-[#161513] sm:text-4xl">
-            Qué modelos locales usar, en qué hardware y para qué tarea.
+            Modelos locales verificados (Apache-2.0 en español): pequeño, mediano y grande.
           </h2>
           <div className="mt-6 overflow-x-auto">
             <table className="w-full border-collapse text-left text-base">
               <thead>
                 <tr className="border-b-2 border-[#161513] text-sm font-bold text-[#161513]">
-                  <th className="py-3 pr-4">Tarea en Revi / Celeste</th>
-                  <th className="py-3 pr-4">Modelo recomendado</th>
-                  <th className="py-3 pr-4">Hardware mínimo</th>
-                  <th className="py-3">Impacto en Google Cloud</th>
+                  <th className="py-3 pr-4">Nivel</th>
+                  <th className="py-3 pr-4">Modelo (Hugging Face)</th>
+                  <th className="py-3 pr-4">Hardware / RAM</th>
+                  <th className="py-3">Tareas reales</th>
                 </tr>
               </thead>
               <tbody className="divide-y divide-[#ddd7c8]">
                 {LOCAL_STACK_TABLE.map((row) => (
-                  <tr key={row.task}>
-                    <td className="py-4 pr-4 font-semibold text-[#161513]">{row.task}</td>
+                  <tr key={row.tier}>
+                    <td className="py-4 pr-4 font-bold text-[#161513]">{row.tier}</td>
                     <td className="py-4 pr-4">
                       <a
                         href={row.url}
@@ -689,7 +701,7 @@ export default function App() {
                       </a>
                     </td>
                     <td className="py-4 pr-4 text-[#6b6862]">{row.hardware}</td>
-                    <td className="py-4 text-[#161513]">{row.impact}</td>
+                    <td className="py-4 text-[#161513]">{row.task}</td>
                   </tr>
                 ))}
               </tbody>
@@ -824,17 +836,26 @@ export default function App() {
               ${sim.annualSavingsClp.toLocaleString('es-CL')} CLP / año
             </div>
 
-            <div className="mt-8 grid grid-cols-2 gap-4 border-t border-[#3a3731] pt-6">
+            <div className="mt-8 space-y-4 border-t border-[#3a3731] pt-6">
               <div>
-                <div className="text-sm text-[#b8b3a8]">100% Google Cloud / LLM</div>
-                <div className="font-mono-tabular mt-1 text-2xl font-bold text-[#f2dcd4]">
-                  ${sim.baselineClp.toLocaleString('es-CL')} CLP
+                <div className="flex justify-between text-sm text-[#f2dcd4]">
+                  <span>100% Google Cloud / API</span>
+                  <span className="font-mono-tabular font-bold">${sim.baselineClp.toLocaleString('es-CL')} CLP</span>
+                </div>
+                <div className="mt-1.5 h-3 w-full bg-[#2a2824]">
+                  <div className="h-full bg-[#b54836]" style={{ width: '100%' }} />
                 </div>
               </div>
               <div>
-                <div className="text-sm text-[#b8b3a8]">Con Router Local</div>
-                <div className="font-mono-tabular mt-1 text-2xl font-bold text-[#e3ebd9]">
-                  ${sim.optimizedClp.toLocaleString('es-CL')} CLP
+                <div className="flex justify-between text-sm text-[#e3ebd9]">
+                  <span>Con Router Local ({localFilterPct}% ahorro)</span>
+                  <span className="font-mono-tabular font-bold">${sim.optimizedClp.toLocaleString('es-CL')} CLP</span>
+                </div>
+                <div className="mt-1.5 h-3 w-full bg-[#2a2824]">
+                  <div
+                    className="h-full bg-[#3d7a3a] transition-all duration-300"
+                    style={{ width: `${100 - localFilterPct}%` }}
+                  />
                 </div>
               </div>
             </div>
