@@ -1,12 +1,13 @@
 /**
- * Motor neuronal local en el navegador (ONNX / WASM) vía @huggingface/transformers.
- * Descarga un modelo multilingüe cuantizado directamente en el computador del usuario
- * y calcula similitud coseno real contra los artículos traídos en vivo desde BCN LeyChile.
+ * Motor neuronal local en el navegador (ONNX / WASM) vía @huggingface/transformers desde CDN.
+ * Mantiene el bundle de Cloudflare Workers <300 KB (sin subir el .wasm de 26 MB)
+ * y descarga el modelo neuronal real directamente en el computador del usuario al activarlo.
  */
 
 import type { EvaluationResult, NormativeCitation } from './engine';
 
 export const BROWSER_MODEL_ID = 'Xenova/paraphrase-multilingual-MiniLM-L12-v2';
+const TRANSFORMERS_CDN = 'https://cdn.jsdelivr.net/npm/@huggingface/transformers@3.5.1';
 
 type Extractor = (
   text: string,
@@ -35,9 +36,13 @@ export async function loadBrowserNeuralModel(
     onProgress?.(100, 'Modelo neuronal ONNX listo en tu computador');
     return;
   }
-  const { pipeline, env } = await import('@huggingface/transformers');
-  env.allowLocalModels = false;
-  const extractor = await pipeline('feature-extraction', BROWSER_MODEL_ID, {
+  onProgress?.(5, 'Cargando runtime ONNX/WASM...');
+  const mod = await (import(/* @vite-ignore */ TRANSFORMERS_CDN) as Promise<{
+    pipeline: (task: string, model: string, opts?: Record<string, unknown>) => Promise<unknown>;
+    env: { allowLocalModels: boolean };
+  }>);
+  mod.env.allowLocalModels = false;
+  const extractor = await mod.pipeline('feature-extraction', BROWSER_MODEL_ID, {
     dtype: 'q8',
     progress_callback: (info: { status?: string; progress?: number; file?: string }) => {
       if (typeof info.progress === 'number') {
