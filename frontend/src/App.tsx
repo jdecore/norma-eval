@@ -805,21 +805,25 @@ claude mcp add --transport http norma-eval-bcn "${API_BASE}/mcp"
 
                 <ol className="mt-4 space-y-3 text-base text-[#161513]">
                   <li>
-                    <strong>1. Expediente leído:</strong>{' '}
-                    <span className="text-[#6b6862]">
-                      {result.pdf_meta?.filename ?? SAMPLE_PDFS[0].filename}
-                    </span>
+                    <strong>1. Modelo Pequeño (≤0.5B · resuelve 50 tools 4/10):</strong> Clasifica{' '}
+                    <span className="text-[#6b6862]">{result.pdf_meta?.filename ?? SAMPLE_PDFS[0].filename}</span> en{' '}
+                    <code className="font-mono-tabular font-bold text-[#3d7a3a]">{result.domain}</code> y filtra de{' '}
+                    <strong>50 → {result.tools_after} tools</strong>.
                   </li>
                   <li>
-                    <strong>2. Clasificación y routing:</strong> Dominio{' '}
-                    <code className="font-mono-tabular font-bold text-[#3d7a3a]">{result.domain}</code> →{' '}
-                    <strong>{result.route.replaceAll('_', ' ')}</strong> ({result.tools_after} de 50 tools activas).
+                    <strong>2. Estado JSON estructurado (resuelve poda 21/45):</strong> Pasa al siguiente paso solo{' '}
+                    <code className="font-mono-tabular text-sm">
+                      {`{dominio: "${result.domain}", norma: "${result.citation?.id ?? 'NINGUNA'}", ruta: "${result.route}"}`}
+                    </code>{' '}
+                    sin podar texto libre ni perder hallazgos.
                   </li>
                   <li>
-                    <strong>3. Decisión de costo:</strong>{' '}
-                    {result.saved_llm_call
-                      ? 'Resuelto localmente sin llamar al LLM en la nube.'
-                      : `Escalado a ${selectedModel.name} por conflicto normativo real.`}
+                    <strong>3. Tier asignado (incluye DGA Celeste):</strong>{' '}
+                    {result.verdict === 'OUT_OF_SCOPE'
+                      ? 'Pequeño (381M) — Abstención inmediata ($0).'
+                      : result.saved_llm_call
+                        ? 'Pequeño (381M) + Mediano (4B) local — Resuelto sin subir a la nube ($0).'
+                        : `Grande local (12B) o ${selectedModel.name} — Escalado por conflicto normativo real.`}
                   </li>
                 </ol>
               </div>
