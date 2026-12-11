@@ -671,101 +671,37 @@ export default function App() {
           </div>
         </section>
 
-        {/* HARDWARE, MODELOS LOCALES PEQUEÑOS / MEDIANOS / GRANDES */}
-        <section id="hardware" className="bg-[#faf9f5] px-8 py-14 sm:px-12">
-          <h2 className="font-heavy-native text-3xl text-[#161513] sm:text-4xl">
-            Modelos locales verificados (Apache-2.0 en español): pequeño, mediano y grande.
-          </h2>
-          <div className="mt-6 overflow-x-auto">
-            <table className="w-full border-collapse text-left text-base">
-              <thead>
-                <tr className="border-b-2 border-[#161513] text-sm font-bold text-[#161513]">
-                  <th className="py-3 pr-4">Nivel</th>
-                  <th className="py-3 pr-4">Modelo (Hugging Face)</th>
-                  <th className="py-3 pr-4">Hardware / RAM</th>
-                  <th className="py-3">Tareas reales</th>
-                </tr>
-              </thead>
-              <tbody className="divide-y divide-[#ddd7c8]">
-                {LOCAL_STACK_TABLE.map((row) => (
-                  <tr key={row.tier}>
-                    <td className="py-4 pr-4 font-bold text-[#161513]">{row.tier}</td>
-                    <td className="py-4 pr-4">
-                      <a
-                        href={row.url}
-                        target="_blank"
-                        rel="noreferrer"
-                        className="font-mono-tabular text-sm font-semibold text-[#3d7a3a] underline"
-                      >
-                        {row.model}
-                      </a>
-                    </td>
-                    <td className="py-4 pr-4 text-[#6b6862]">{row.hardware}</td>
-                    <td className="py-4 text-[#161513]">{row.task}</td>
-                  </tr>
-                ))}
-              </tbody>
-            </table>
-          </div>
-        </section>
-
-        {/* ACTO 3: DESENLACE — SIMULADOR EN PESOS CHILENOS (CLP) */}
+        {/* ACTO 3: MODELOS LOCALES (IZQUIERDA) + PRECIOS Y AHORRO EN CLP (DERECHA) */}
         <section id="desenlace" className="grid grid-cols-1 gap-3 lg:grid-cols-2">
           <div className="bg-[#f7f5f0] px-8 py-14 sm:px-12">
             <h2 className="font-heavy-native text-4xl text-[#161513]">
-              Desenlace: cuánto dinero se ahorra en pesos chilenos (CLP).
+              Modelos locales (pequeño, mediano y grande) vs. precios de API.
             </h2>
             <p className="mt-4 text-base leading-relaxed text-[#6b6862]">
-              Tarifas oficiales de API (dic 2026) sobre {QUERIES_PER_DOSSIER} consultas/expediente (4.000 tokens in +
-              800 out, 1 USD = {CLP_PER_USD} CLP):
+              Compara modelos locales Apache-2.0 en español frente a las tarifas oficiales de API (dic 2026,{' '}
+              {QUERIES_PER_DOSSIER} consultas/expediente, 1 USD = {CLP_PER_USD} CLP):
             </p>
 
-            <div className="mt-4 grid grid-cols-2 gap-2 sm:grid-cols-3">
-              {REAL_API_MODELS.map((m) => {
-                const active = m.id === selectedModel.id;
-                return (
-                  <button
-                    key={m.id}
-                    type="button"
-                    aria-pressed={active}
-                    onClick={() => setSelectedModelId(m.id)}
-                    className={`border px-3 py-2 text-left text-sm transition ${
-                      active
-                        ? 'border-[#3d7a3a] bg-[#e3ebd9] font-bold text-[#161513]'
-                        : 'border-[#ddd7c8] bg-[#faf9f5] text-[#161513] hover:border-[#3d7a3a]'
-                    }`}
-                  >
-                    <div>{m.name}</div>
-                    <div className="font-mono-tabular text-sm text-[#6b6862]">
-                      ${m.inputPerMTok}/${m.outputPerMTok}
-                    </div>
-                  </button>
-                );
-              })}
-            </div>
-
-            <div className="mt-4 flex flex-wrap gap-2">
-              {[
-                { pct: 30, label: '30% AWS Bedrock' },
-                { pct: 38, label: '38% Jev en Revi' },
-              ].map((b) => (
-                <button
-                  key={b.pct}
-                  type="button"
-                  aria-pressed={localFilterPct === b.pct}
-                  onClick={() => setLocalFilterPct(b.pct)}
-                  className={`border px-3 py-1.5 text-sm font-semibold ${
-                    localFilterPct === b.pct
-                      ? 'border-[#3d7a3a] bg-[#e3ebd9] text-[#161513]'
-                      : 'border-[#ddd7c8] bg-[#faf9f5] text-[#161513] hover:border-[#3d7a3a]'
-                  }`}
-                >
-                  {b.label}
-                </button>
+            <div className="mt-5 space-y-3">
+              {LOCAL_STACK_TABLE.map((row) => (
+                <div key={row.tier} className="border border-[#ddd7c8] bg-[#faf9f5] p-4">
+                  <div className="flex flex-wrap items-center justify-between gap-2">
+                    <span className="text-base font-bold text-[#161513]">{row.tier}</span>
+                    <a
+                      href={row.url}
+                      target="_blank"
+                      rel="noreferrer"
+                      className="font-mono-tabular text-sm font-semibold text-[#3d7a3a] underline"
+                    >
+                      {row.model}
+                    </a>
+                  </div>
+                  <div className="mt-1 text-sm text-[#6b6862]">{row.hardware}</div>
+                </div>
               ))}
             </div>
 
-            <div className="mt-6 space-y-5">
+            <div className="mt-6 space-y-4 border-t border-[#ddd7c8] pt-5">
               <div>
                 <div className="flex justify-between text-base font-semibold">
                   <label htmlFor="munis-range">
@@ -818,47 +754,114 @@ export default function App() {
                   className="mt-2 w-full accent-[#3d7a3a]"
                 />
               </div>
-
-              <div className="border-t border-[#ddd7c8] pt-3 text-sm text-[#6b6862]">
-                Tarifa activa: <strong className="text-[#161513]">{selectedModel.name}</strong> (
-                <strong className="font-mono-tabular text-[#161513]">${sim.costPerQueryClp} CLP/consulta</strong>)
-                <Cite href={selectedModel.url} label="Pricing oficial" />
-              </div>
             </div>
           </div>
 
-          <div className="flex flex-col justify-center bg-[#161513] px-8 py-14 text-[#f7f5f0] sm:px-12">
-            <div className="text-base font-semibold text-[#e3ebd9]">Ahorro mensual estimado (CLP)</div>
-            <div className="font-mono-tabular mt-2 text-5xl font-bold text-[#f7f5f0] sm:text-6xl">
-              ${sim.monthlySavingsClp.toLocaleString('es-CL')} CLP
-            </div>
-            <div className="font-mono-tabular mt-2 text-xl text-[#e3ebd9]">
-              ${sim.annualSavingsClp.toLocaleString('es-CL')} CLP / año
+          {/* LADO DERECHO: PRECIOS OFICIALES DE API Y CUÁNTO SE PUEDE AHORRAR */}
+          <div className="flex flex-col justify-between bg-[#161513] px-8 py-14 text-[#f7f5f0] sm:px-12">
+            <div>
+              <div className="text-base font-semibold text-[#e3ebd9]">
+                Precios oficiales de API y ahorro estimado (CLP)
+              </div>
+              <div className="mt-4 grid grid-cols-2 gap-2 sm:grid-cols-3">
+                {REAL_API_MODELS.map((m) => {
+                  const active = m.id === selectedModel.id;
+                  return (
+                    <button
+                      key={m.id}
+                      type="button"
+                      aria-pressed={active}
+                      onClick={() => setSelectedModelId(m.id)}
+                      className={`border px-3 py-2 text-left text-sm transition ${
+                        active
+                          ? 'border-[#3d7a3a] bg-[#3d7a3a] font-bold text-[#f7f5f0]'
+                          : 'border-[#3a3731] bg-[#1f1e1b] text-[#e3ebd9] hover:border-[#3d7a3a]'
+                      }`}
+                    >
+                      <div>{m.name}</div>
+                      <div className="font-mono-tabular text-sm opacity-85">
+                        ${m.inputPerMTok}/${m.outputPerMTok}
+                      </div>
+                    </button>
+                  );
+                })}
+              </div>
+
+              <div className="mt-4 flex flex-wrap gap-2">
+                {[
+                  { pct: 30, label: '30% AWS Bedrock' },
+                  { pct: 38, label: '38% Jev en Revi' },
+                ].map((b) => (
+                  <button
+                    key={b.pct}
+                    type="button"
+                    aria-pressed={localFilterPct === b.pct}
+                    onClick={() => setLocalFilterPct(b.pct)}
+                    className={`border px-3 py-1.5 text-sm font-semibold ${
+                      localFilterPct === b.pct
+                        ? 'border-[#3d7a3a] bg-[#3d7a3a] text-[#f7f5f0]'
+                        : 'border-[#3a3731] bg-[#1f1e1b] text-[#e3ebd9] hover:border-[#3d7a3a]'
+                    }`}
+                  >
+                    {b.label}
+                  </button>
+                ))}
+              </div>
+
+              <div className="font-mono-tabular mt-7 text-5xl font-bold text-[#f7f5f0] sm:text-6xl">
+                ${sim.monthlySavingsClp.toLocaleString('es-CL')} CLP
+              </div>
+              <div className="font-mono-tabular mt-2 text-xl text-[#e3ebd9]">
+                ${sim.annualSavingsClp.toLocaleString('es-CL')} CLP / año ahorrados
+              </div>
+
+              <div className="mt-7 space-y-4 border-t border-[#3a3731] pt-6">
+                <div>
+                  <div className="flex justify-between text-sm text-[#f2dcd4]">
+                    <span>100% Google Cloud / API ({selectedModel.name})</span>
+                    <span className="font-mono-tabular font-bold">${sim.baselineClp.toLocaleString('es-CL')} CLP</span>
+                  </div>
+                  <div className="mt-1.5 h-3 w-full bg-[#2a2824]">
+                    <div className="h-full bg-[#b54836]" style={{ width: '100%' }} />
+                  </div>
+                </div>
+                <div>
+                  <div className="flex justify-between text-sm text-[#e3ebd9]">
+                    <span>Con Router Local ({localFilterPct}% ahorro)</span>
+                    <span className="font-mono-tabular font-bold">${sim.optimizedClp.toLocaleString('es-CL')} CLP</span>
+                  </div>
+                  <div className="mt-1.5 h-3 w-full bg-[#2a2824]">
+                    <div
+                      className="h-full bg-[#3d7a3a] transition-all duration-300"
+                      style={{ width: `${100 - localFilterPct}%` }}
+                    />
+                  </div>
+                </div>
+              </div>
             </div>
 
-            <div className="mt-8 space-y-4 border-t border-[#3a3731] pt-6">
-              <div>
-                <div className="flex justify-between text-sm text-[#f2dcd4]">
-                  <span>100% Google Cloud / API</span>
-                  <span className="font-mono-tabular font-bold">${sim.baselineClp.toLocaleString('es-CL')} CLP</span>
-                </div>
-                <div className="mt-1.5 h-3 w-full bg-[#2a2824]">
-                  <div className="h-full bg-[#b54836]" style={{ width: '100%' }} />
-                </div>
-              </div>
-              <div>
-                <div className="flex justify-between text-sm text-[#e3ebd9]">
-                  <span>Con Router Local ({localFilterPct}% ahorro)</span>
-                  <span className="font-mono-tabular font-bold">${sim.optimizedClp.toLocaleString('es-CL')} CLP</span>
-                </div>
-                <div className="mt-1.5 h-3 w-full bg-[#2a2824]">
-                  <div
-                    className="h-full bg-[#3d7a3a] transition-all duration-300"
-                    style={{ width: `${100 - localFilterPct}%` }}
-                  />
-                </div>
-              </div>
+            <div className="mt-6 border-t border-[#3a3731] pt-4 text-sm text-[#b8b3a8]">
+              Tarifa oficial: ${sim.costPerQueryClp} CLP/consulta{' '}
+              <a href={selectedModel.url} target="_blank" rel="noreferrer" className="text-[#e3ebd9] underline">
+                [Pricing oficial]
+              </a>
             </div>
+          </div>
+        </section>
+
+        {/* ABAJO: QUÉ TAREAS SE PUEDEN HACER CON MODELOS LOCALES */}
+        <section id="hardware" className="bg-[#faf9f5] px-8 py-14 sm:px-12">
+          <h2 className="font-heavy-native text-3xl text-[#161513] sm:text-4xl">
+            Qué tareas se pueden resolver con modelos locales.
+          </h2>
+          <div className="mt-6 grid grid-cols-1 gap-3 md:grid-cols-3">
+            {LOCAL_STACK_TABLE.map((row) => (
+              <div key={row.tier} className="border border-[#ddd7c8] bg-[#f7f5f0] p-6">
+                <div className="text-lg font-bold text-[#3d7a3a]">{row.tier}</div>
+                <p className="mt-2 text-base leading-relaxed text-[#161513]">{row.task}</p>
+                <div className="mt-4 text-sm text-[#6b6862]">{row.hardware}</div>
+              </div>
+            ))}
           </div>
         </section>
 
