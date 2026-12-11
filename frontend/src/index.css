@@ -1,0 +1,27 @@
+@import "tailwindcss";
+
+@theme {
+  --color-paper: #f7f5f0;
+  --color-surface: #faf9f5;
+  --color-subtle: #ede9e0;
+  --color-ink: #161513;
+  --color-ink-muted: #6b6862;
+  --color-line: #ddd7c8;
+  --color-moss: #3d7a3a;
+  --color-moss-hover: #2f5f2d;
+  --color-moss-soft: #e3ebd9;
+  --color-clay: #b54836;
+  --color-clay-soft: #f2dcd4;
+}
+
+.font-heavy-native {
+  font-family: "Helvetica Neue", Helvetica, Arial, system-ui, sans-serif;
+  font-weight: 900;
+  letter-spacing: -0.03em;
+  line-height: 1.04;
+}
+
+.font-mono-tabular {
+  font-family: ui-monospace, SFMono-Regular, Menlo, Monaco, Consolas, monospace;
+  font-variant-numeric: tabular-nums;
+}

@@ -1,0 +1,12 @@
+# NormaEval
+
+> MVP técnico independiente de screening local (<=500M, vllm-sr/vela3.1-fast), citas RAG verificables subrayadas en fuente y control de alucinaciones para normativa municipal (OGUC / PRC).
+
+## Arquitectura
+- Backend: Python + FastAPI (`/api/health`, `/api/evaluate`, tests `pytest`, Dockerfile para Hugging Face Spaces CPU gratis).
+- Frontend: TypeScript + React + Tailwind v4 (`Vitest`, Cloudflare Workers).
+
+## Autor
+- Juan Enriquez Ramos — Bioquímica y Maestría en Biología Computacional (Universidad de los Andes).
+- GitHub: https://github.com/jdecore
+- LinkedIn: https://www.linkedin.com/in/juan-enriquez-ramos/
