@@ -308,7 +308,13 @@ export default function App() {
               jsonrpc: '2.0',
               id: 2,
               method: 'tools/call',
-              params: { name: 'consultar_norma_bcn', arguments: { dominio: 'DGA_AGUAS' } },
+              params: {
+                name: 'clasificar_expediente',
+                arguments: {
+                  query:
+                    (SAMPLE_PDFS.find((s) => s.id === selectedPdf) ?? SAMPLE_PDFS[0]).query,
+                },
+              },
             };
       const res = await fetch(`${API_BASE}/mcp`, {
         method: 'POST',
@@ -428,11 +434,10 @@ claude mcp add --transport http norma-eval-bcn "${API_BASE}/mcp"
             <span className="text-xl font-bold tracking-tight text-[#161513]">NormaEval</span>
           </div>
           <nav className="hidden gap-6 text-base font-medium text-[#6b6862] sm:flex">
-            <a href="#inicio" className="hover:text-[#161513]">Problema</a>
-            <a href="#nudo" className="hover:text-[#161513]">Probar PDF</a>
-            <a href="#hardware" className="hover:text-[#161513]">Hardware</a>
-            <a href="#desenlace" className="hover:text-[#161513]">Ahorro CLP</a>
-            <a href="#mcp" className="hover:text-[#161513]">MCP en vivo</a>
+            <a href="#inicio" className="hover:text-[#161513]">1. Problema</a>
+            <a href="#desenlace" className="hover:text-[#161513]">2. Solución</a>
+            <a href="#nudo" className="hover:text-[#161513]">3. Prueba en vivo</a>
+            <a href="#mcp" className="hover:text-[#161513]">4. Integración MCP</a>
           </nav>
         </div>
       </header>
@@ -886,7 +891,7 @@ claude mcp add --transport http norma-eval-bcn "${API_BASE}/mcp"
                 onClick={() => void handleTestLiveMcp('call')}
                 className="bg-[#161513] px-5 py-3 text-base font-semibold text-[#f7f5f0] hover:bg-[#3d7a3a] disabled:opacity-60"
               >
-                Ejecutar consultar_norma_bcn (DGA)
+                Probar Router vía MCP (clasificar_expediente)
               </button>
               <button
                 type="button"
