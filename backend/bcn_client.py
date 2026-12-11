@@ -1,7 +1,7 @@
-"""Cliente en vivo para la API pública de BCN LeyChile (OGUC 8201 y LGUC 13560).
+"""Cliente estructural en vivo para BCN LeyChile (OGUC 8201, LGUC 13560 y Código de Aguas 5605).
 
-Obtiene texto legal real y vigencias oficiales directamente desde nuevo.leychile.cl
-sin inventar contenido normativo, manteniendo bajo consumo de RAM (<512 MB).
+Busca encabezados reales de artículos (^Artículo X) en el árbol JSON oficial de BCN
+para evitar capturar referencias cruzadas dentro de otros artículos.
 """
 
 from __future__ import annotations
@@ -14,16 +14,17 @@ import urllib.request
 from dataclasses import dataclass
 
 BCN_URL_TEMPLATE = "https://nuevo.leychile.cl/servicios/Navegar/get_norma_json?idNorma={norm_id}"
-USER_AGENT = "NormaEval/1.0 (+https://github.com/jdecore/norma-eval)"
+USER_AGENT = "NormaEval/2.0 (+https://github.com/jdecore/norma-eval)"
 
 
 @dataclass
 class LiveArticle:
     id: str
     norm_id: str
+    domain: str  # "DOM_OGUC" | "DGA_AGUAS" | "LGUC"
     source: str
     article: str
-    hierarchy: str  # "ley" | "ordenanza" | "local"
+    hierarchy: str
     vigencia: str
     full_text: str
     highlight: str
@@ -32,7 +33,7 @@ class LiveArticle:
 
 
 _CACHE: dict[str, tuple[float, list[LiveArticle]]] = {}
-_CACHE_TTL_SECONDS = 3600  # 1 hora en memoria
+_CACHE_TTL_SECONDS = 3600
 
 
 def _clean_html(raw: str) -> str:
@@ -41,37 +42,31 @@ def _clean_html(raw: str) -> str:
     return re.sub(r"\s+", " ", text).strip()
 
 
-def _collect_text(nodes: list[dict]) -> str:
-    parts: list[str] = []
+def _find_article_node(nodes: list[dict], heading_regex: str, max_len: int = 460) -> str | None:
+    pattern = re.compile(heading_regex, flags=re.IGNORECASE)
     stack = list(reversed(nodes))
     while stack:
         node = stack.pop()
-        t = node.get("t")
-        if t:
-            cleaned = _clean_html(t)
-            if cleaned:
-                parts.append(cleaned)
+        raw_t = node.get("t")
+        if raw_t:
+            cleaned = _clean_html(raw_t)
+            m = pattern.search(cleaned)
+            if m and m.start() < 90:
+                body = cleaned[m.start() :].strip()
+                body = re.sub(r"\s+Decreto\s+\d+,\s*VIVIENDA.*$", "", body).strip()
+                if len(body) > max_len:
+                    body = body[:max_len].rsplit(" ", 1)[0] + "..."
+                return body
         children = node.get("h")
         if isinstance(children, list) and children:
             stack.extend(reversed(children))
-    return " ".join(parts)
-
-
-def _extract_snippet(full_text: str, pattern: str, max_len: int = 420) -> str | None:
-    m = re.search(pattern, full_text, flags=re.IGNORECASE)
-    if not m:
-        return None
-    start = max(0, m.start())
-    snippet = full_text[start : start + max_len].strip()
-    if len(full_text) > start + max_len:
-        snippet = snippet.rsplit(" ", 1)[0] + "..."
-    return snippet
+    return None
 
 
 def fetch_norma_live(norm_id: str) -> dict:
     url = BCN_URL_TEMPLATE.format(norm_id=norm_id)
     req = urllib.request.Request(url, headers={"User-Agent": USER_AGENT})
-    with urllib.request.urlopen(req, timeout=12) as resp:
+    with urllib.request.urlopen(req, timeout=14) as resp:
         return json.loads(resp.read().decode("utf-8"))
 
 
@@ -86,40 +81,41 @@ def get_live_bcn_articles() -> list[LiveArticle]:
     # 1. OGUC — Decreto 47 (idNorma=8201)
     try:
         oguc = fetch_norma_live("8201")
-        meta = oguc.get("metadatos", {})
-        vigencias = meta.get("vigencias", [])
+        vigencias = oguc.get("metadatos", {}).get("vigencias", [])
         vigencia = vigencias[0].get("desde", "vigente") if vigencias else "vigente"
-        combined = _collect_text(oguc.get("html", []))
+        nodes = oguc.get("html", [])
 
-        art_263 = _extract_snippet(combined, r"Art[ií]culo\s+2\.6\.3\.?")
+        art_263 = _find_article_node(nodes, r"Art[ií]culo\s+2\.6\.3\b")
         if art_263:
             articles.append(
                 LiveArticle(
                     id="OGUC_2_6_3",
                     norm_id="8201",
+                    domain="DOM_OGUC",
                     source="OGUC — Decreto 47 (BCN LeyChile en vivo)",
                     article="Artículo 2.6.3 (Distanciamientos y rasantes)",
                     hierarchy="ordenanza",
                     vigencia=vigencia,
                     full_text=art_263,
-                    highlight=art_263[:160],
+                    highlight=art_263[:170],
                     url="https://www.bcn.cl/leychile/navegar?idNorma=8201",
                     fetched_live=True,
                 )
             )
 
-        art_516 = _extract_snippet(combined, r"Art[ií]culo\s+5\.1\.6\.?")
+        art_516 = _find_article_node(nodes, r"Art[ií]culo\s+5\.1\.6\b")
         if art_516:
             articles.append(
                 LiveArticle(
                     id="OGUC_5_1_6",
                     norm_id="8201",
+                    domain="DOM_OGUC",
                     source="OGUC — Decreto 47 (BCN LeyChile en vivo)",
                     article="Artículo 5.1.6 (Antecedentes permiso de edificación)",
                     hierarchy="ordenanza",
                     vigencia=vigencia,
                     full_text=art_516,
-                    highlight=art_516[:160],
+                    highlight=art_516[:170],
                     url="https://www.bcn.cl/leychile/navegar?idNorma=8201",
                     fetched_live=True,
                 )
@@ -127,27 +123,29 @@ def get_live_bcn_articles() -> list[LiveArticle]:
     except Exception:
         pass
 
-    # 2. LGUC — DFL 458 (idNorma=13560)
+    # 2. Código de Aguas — DFL 1122 (idNorma=5605) para DGA / Celeste
     try:
-        lguc = fetch_norma_live("13560")
-        meta = lguc.get("metadatos", {})
-        vigencias = meta.get("vigencias", [])
+        aguas = fetch_norma_live("5605")
+        vigencias = aguas.get("metadatos", {}).get("vigencias", [])
         vigencia = vigencias[0].get("desde", "vigente") if vigencias else "vigente"
-        combined = _collect_text(lguc.get("html", []))
+        nodes = aguas.get("html", [])
 
-        art_116 = _extract_snippet(combined, r"Art[ií]culo\s+116\.?")
-        if art_116:
+        art_163 = _find_article_node(nodes, r"Art[ií]culo\s+163[°º]?\b") or _find_article_node(
+            nodes, r"Art[ií]culo\s+5[°º]?\b"
+        )
+        if art_163:
             articles.append(
                 LiveArticle(
-                    id="LGUC_116",
-                    norm_id="13560",
-                    source="LGUC — DFL 458 (BCN LeyChile en vivo)",
-                    article="Artículo 116 (Permiso de la Dirección de Obras Municipales)",
+                    id="AGUAS_DGA_163",
+                    norm_id="5605",
+                    domain="DGA_AGUAS",
+                    source="Código de Aguas — DFL 1122 (BCN LeyChile en vivo)",
+                    article="Artículo 163 (Traslado del ejercicio de derechos de agua — DGA)",
                     hierarchy="ley",
                     vigencia=vigencia,
-                    full_text=art_116,
-                    highlight=art_116[:160],
-                    url="https://www.bcn.cl/leychile/navegar?idNorma=13560",
+                    full_text=art_163,
+                    highlight=art_163[:170],
+                    url="https://www.bcn.cl/leychile/navegar?idNorma=5605",
                     fetched_live=True,
                 )
             )
