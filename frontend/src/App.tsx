@@ -479,178 +479,6 @@ export default function App() {
           </div>
         </section>
 
-        {/* ACTO 2: NUDO — SUBIDA REAL DE PDF + 5 EJEMPLOS + COMPARACIÓN GOOGLE CLOUD vs LOCAL */}
-        <section id="nudo" className="grid grid-cols-1 gap-3 lg:grid-cols-12">
-          <div className="flex flex-col justify-between bg-[#faf9f5] px-8 py-12 lg:col-span-5 sm:px-10">
-            <div>
-              <h2 className="font-heavy-native text-4xl text-[#161513]">
-                Nudo: prueba el modelo local.
-              </h2>
-
-              <div className="mt-5 border border-[#3d7a3a] bg-[#e3ebd9] p-4">
-                <div className="flex items-center justify-between gap-2 text-sm font-bold text-[#161513]">
-                  <span>{BROWSER_MODEL_ID}</span>
-                  <span className="font-mono-tabular text-[#2f5f2d]">{onnxReady ? 'Activo' : `${onnxProgress}%`}</span>
-                </div>
-                {(onnxLoading || onnxReady) && (
-                  <div className="mt-2 h-2.5 w-full overflow-hidden border border-[#3d7a3a]/40 bg-[#faf9f5]">
-                    <div
-                      className="h-full bg-[#3d7a3a] transition-all duration-200"
-                      style={{ width: `${onnxReady ? 100 : Math.max(4, onnxProgress)}%` }}
-                    />
-                  </div>
-                )}
-                <button
-                  type="button"
-                  disabled={onnxLoading || onnxReady}
-                  onClick={() => void handleLoadOnnx()}
-                  className="mt-3 w-full bg-[#3d7a3a] px-4 py-2.5 text-sm font-semibold text-[#f7f5f0] hover:bg-[#2f5f2d] disabled:opacity-60"
-                >
-                  {onnxReady
-                    ? 'ONNX activo en tu navegador'
-                    : onnxLoading
-                      ? `Descargando (${onnxProgress}%)...`
-                      : 'Activar modelo ONNX local'}
-                </button>
-              </div>
-
-              <div className="mt-4 flex flex-col gap-2">
-                {SAMPLE_PDFS.map((s) => {
-                  const active = selectedPdf === s.id;
-                  return (
-                    <button
-                      key={s.id}
-                      type="button"
-                      aria-pressed={active}
-                      disabled={loading}
-                      onClick={() => void runSamplePdf(s)}
-                      className={`border px-4 py-3 text-left text-base font-semibold transition ${
-                        active
-                          ? 'border-[#3d7a3a] bg-[#e3ebd9] text-[#161513]'
-                          : 'border-[#ddd7c8] bg-[#f7f5f0] text-[#161513] hover:border-[#3d7a3a]'
-                      }`}
-                    >
-                      {s.label}
-                    </button>
-                  );
-                })}
-              </div>
-            </div>
-
-            <div className="mt-6 border-t border-[#ddd7c8] pt-4 text-sm text-[#6b6862]">
-              BCN LeyChile:{' '}
-              <strong className="text-[#161513]">
-                {bcnStatus === 'vivo'
-                  ? `${liveArticles.length} artículos oficiales en vivo`
-                  : bcnStatus === 'cargando'
-                    ? 'Conectando a Render...'
-                    : 'Render despertando'}
-              </strong>{' '}
-              · Motor:{' '}
-              <strong className="text-[#161513]">
-                {engineMode === 'browser_onnx'
-                  ? 'Modelo ONNX real en tu computador'
-                  : engineMode === 'fastapi'
-                    ? 'FastAPI Render'
-                    : 'Local'}
-              </strong>
-            </div>
-          </div>
-
-          <div
-            aria-live="polite"
-            className="flex flex-col justify-between bg-[#f7f5f0] px-8 py-12 lg:col-span-7 sm:px-10"
-          >
-            <div>
-              {loading && (
-                <div className="mb-4 border border-[#3d7a3a] bg-[#e3ebd9] px-4 py-3 text-base font-semibold text-[#161513]">
-                  Procesando PDF en FastAPI y verificando en BCN LeyChile...
-                </div>
-              )}
-
-              {/* PROCESO EN TIEMPO REAL DEL MODELO */}
-              <div className="border border-[#ddd7c8] bg-[#faf9f5] p-5">
-                <div className="flex flex-wrap items-center justify-between gap-2 border-b border-[#ddd7c8] pb-3">
-                  <div>
-                    <div className="text-sm font-bold text-[#3d7a3a]">Proceso en tiempo real del modelo</div>
-                    <div className="font-mono-tabular mt-0.5 text-base font-bold text-[#161513]">
-                      {result.model_id} · {result.latency_ms} ms
-                    </div>
-                  </div>
-                  <span
-                    className={`font-mono-tabular px-3 py-1 text-sm font-bold ${
-                      result.verdict === 'PASS'
-                        ? 'bg-[#e3ebd9] text-[#2f5f2d]'
-                        : result.verdict === 'OUT_OF_SCOPE'
-                          ? 'bg-[#f2dcd4] text-[#b54836]'
-                          : 'bg-[#ede9e0] text-[#161513]'
-                    }`}
-                  >
-                    {result.verdict} · {Math.round(result.confidence * 100)}%
-                  </span>
-                </div>
-
-                <ol className="mt-4 space-y-3 text-base text-[#161513]">
-                  <li>
-                    <strong>1. Expediente leído:</strong>{' '}
-                    <span className="text-[#6b6862]">
-                      {result.pdf_meta?.filename ?? SAMPLE_PDFS[0].filename}
-                    </span>
-                  </li>
-                  <li>
-                    <strong>2. Clasificación y routing:</strong> Dominio{' '}
-                    <code className="font-mono-tabular font-bold text-[#3d7a3a]">{result.domain}</code> →{' '}
-                    <strong>{result.route.replaceAll('_', ' ')}</strong> ({result.tools_after} de 50 tools activas).
-                  </li>
-                  <li>
-                    <strong>3. Decisión de costo:</strong>{' '}
-                    {result.saved_llm_call
-                      ? 'Resuelto localmente sin llamar al LLM en la nube.'
-                      : `Escalado a ${selectedModel.name} por conflicto normativo real.`}
-                  </li>
-                </ol>
-              </div>
-
-              <p className="mt-4 text-base leading-relaxed text-[#161513]">{result.explanation}</p>
-
-              {/* TEXTO OFICIAL BCN LEYCHILE */}
-              <div className="mt-5 border border-[#ddd7c8] bg-[#faf9f5] p-5">
-                <div className="flex flex-wrap items-center justify-between gap-2">
-                  <span className="text-base font-bold text-[#3d7a3a]">Respaldo oficial BCN LeyChile</span>
-                  {result.citation && (
-                    <a
-                      href={result.citation.url}
-                      target="_blank"
-                      rel="noreferrer"
-                      className="text-sm font-semibold text-[#3d7a3a] underline hover:text-[#2f5f2d]"
-                    >
-                      Abrir norma oficial →
-                    </a>
-                  )}
-                </div>
-
-                {result.citation ? (
-                  <div className="mt-2">
-                    <div className="text-base font-bold text-[#161513]">
-                      {result.citation.source} — {result.citation.article}
-                    </div>
-                    <div className="mt-2">
-                      <HighlightedPassage
-                        fullText={result.citation.full_text}
-                        highlight={result.citation.highlight}
-                      />
-                    </div>
-                  </div>
-                ) : (
-                  <p className="mt-2 text-base font-medium text-[#b54836]">
-                    Abstención obligatoria: documento fuera del dominio DOM/DGA. Cero citas inventadas.
-                  </p>
-                )}
-              </div>
-            </div>
-          </div>
-        </section>
-
         {/* ACTO 3: MODELOS LOCALES (IZQUIERDA) + PRECIOS Y AHORRO EN CLP (DERECHA) */}
         <section id="desenlace" className="grid grid-cols-1 gap-3 lg:grid-cols-2">
           <div className="bg-[#f7f5f0] px-8 py-14 sm:px-12">
@@ -842,6 +670,179 @@ export default function App() {
                 <div className="mt-4 text-sm text-[#6b6862]">{row.hardware}</div>
               </div>
             ))}
+          </div>
+        </section>
+
+        {/* ACTO 2: NUDO — SUBIDA REAL DE PDF + 5 EJEMPLOS + COMPARACIÓN GOOGLE CLOUD vs LOCAL */}
+        <section id="nudo" className="grid grid-cols-1 gap-3 lg:grid-cols-12">
+          <div className="flex flex-col justify-between bg-[#faf9f5] px-8 py-12 lg:col-span-5 sm:px-10">
+            <div>
+              <h2 className="font-heavy-native text-4xl text-[#161513]">
+                Demo en vivo: modelo ONNX local.
+              </h2>
+              <p className="mt-3 text-base text-[#6b6862]">Descarga <strong>{BROWSER_MODEL_ID}</strong> (ONNX) en tu navegador y clasifica 5 expedientes contra BCN LeyChile en vivo.</p>
+
+              <div className="mt-5 border border-[#3d7a3a] bg-[#e3ebd9] p-4">
+                <div className="flex items-center justify-between gap-2 text-sm font-bold text-[#161513]">
+                  <span>{BROWSER_MODEL_ID}</span>
+                  <span className="font-mono-tabular text-[#2f5f2d]">{onnxReady ? 'Activo' : `${onnxProgress}%`}</span>
+                </div>
+                {(onnxLoading || onnxReady) && (
+                  <div className="mt-2 h-2.5 w-full overflow-hidden border border-[#3d7a3a]/40 bg-[#faf9f5]">
+                    <div
+                      className="h-full bg-[#3d7a3a] transition-all duration-200"
+                      style={{ width: `${onnxReady ? 100 : Math.max(4, onnxProgress)}%` }}
+                    />
+                  </div>
+                )}
+                <button
+                  type="button"
+                  disabled={onnxLoading || onnxReady}
+                  onClick={() => void handleLoadOnnx()}
+                  className="mt-3 w-full bg-[#3d7a3a] px-4 py-2.5 text-sm font-semibold text-[#f7f5f0] hover:bg-[#2f5f2d] disabled:opacity-60"
+                >
+                  {onnxReady
+                    ? 'ONNX activo en tu navegador'
+                    : onnxLoading
+                      ? `Descargando (${onnxProgress}%)...`
+                      : 'Activar modelo ONNX local'}
+                </button>
+              </div>
+
+              <div className="mt-4 flex flex-col gap-2">
+                {SAMPLE_PDFS.map((s) => {
+                  const active = selectedPdf === s.id;
+                  return (
+                    <button
+                      key={s.id}
+                      type="button"
+                      aria-pressed={active}
+                      disabled={loading}
+                      onClick={() => void runSamplePdf(s)}
+                      className={`border px-4 py-3 text-left text-base font-semibold transition ${
+                        active
+                          ? 'border-[#3d7a3a] bg-[#e3ebd9] text-[#161513]'
+                          : 'border-[#ddd7c8] bg-[#f7f5f0] text-[#161513] hover:border-[#3d7a3a]'
+                      }`}
+                    >
+                      {s.label}
+                    </button>
+                  );
+                })}
+              </div>
+            </div>
+
+            <div className="mt-6 border-t border-[#ddd7c8] pt-4 text-sm text-[#6b6862]">
+              BCN LeyChile:{' '}
+              <strong className="text-[#161513]">
+                {bcnStatus === 'vivo'
+                  ? `${liveArticles.length} artículos oficiales en vivo`
+                  : bcnStatus === 'cargando'
+                    ? 'Conectando a Render...'
+                    : 'Render despertando'}
+              </strong>{' '}
+              · Motor:{' '}
+              <strong className="text-[#161513]">
+                {engineMode === 'browser_onnx'
+                  ? 'Modelo ONNX real en tu computador'
+                  : engineMode === 'fastapi'
+                    ? 'FastAPI Render'
+                    : 'Local'}
+              </strong>
+            </div>
+          </div>
+
+          <div
+            aria-live="polite"
+            className="flex flex-col justify-between bg-[#f7f5f0] px-8 py-12 lg:col-span-7 sm:px-10"
+          >
+            <div>
+              {loading && (
+                <div className="mb-4 border border-[#3d7a3a] bg-[#e3ebd9] px-4 py-3 text-base font-semibold text-[#161513]">
+                  Procesando PDF en FastAPI y verificando en BCN LeyChile...
+                </div>
+              )}
+
+              {/* PROCESO EN TIEMPO REAL DEL MODELO */}
+              <div className="border border-[#ddd7c8] bg-[#faf9f5] p-5">
+                <div className="flex flex-wrap items-center justify-between gap-2 border-b border-[#ddd7c8] pb-3">
+                  <div>
+                    <div className="text-sm font-bold text-[#3d7a3a]">Proceso en tiempo real del modelo</div>
+                    <div className="font-mono-tabular mt-0.5 text-base font-bold text-[#161513]">
+                      {result.model_id} · {result.latency_ms} ms
+                    </div>
+                  </div>
+                  <span
+                    className={`font-mono-tabular px-3 py-1 text-sm font-bold ${
+                      result.verdict === 'PASS'
+                        ? 'bg-[#e3ebd9] text-[#2f5f2d]'
+                        : result.verdict === 'OUT_OF_SCOPE'
+                          ? 'bg-[#f2dcd4] text-[#b54836]'
+                          : 'bg-[#ede9e0] text-[#161513]'
+                    }`}
+                  >
+                    {result.verdict} · {Math.round(result.confidence * 100)}%
+                  </span>
+                </div>
+
+                <ol className="mt-4 space-y-3 text-base text-[#161513]">
+                  <li>
+                    <strong>1. Expediente leído:</strong>{' '}
+                    <span className="text-[#6b6862]">
+                      {result.pdf_meta?.filename ?? SAMPLE_PDFS[0].filename}
+                    </span>
+                  </li>
+                  <li>
+                    <strong>2. Clasificación y routing:</strong> Dominio{' '}
+                    <code className="font-mono-tabular font-bold text-[#3d7a3a]">{result.domain}</code> →{' '}
+                    <strong>{result.route.replaceAll('_', ' ')}</strong> ({result.tools_after} de 50 tools activas).
+                  </li>
+                  <li>
+                    <strong>3. Decisión de costo:</strong>{' '}
+                    {result.saved_llm_call
+                      ? 'Resuelto localmente sin llamar al LLM en la nube.'
+                      : `Escalado a ${selectedModel.name} por conflicto normativo real.`}
+                  </li>
+                </ol>
+              </div>
+
+              <p className="mt-4 text-base leading-relaxed text-[#161513]">{result.explanation}</p>
+
+              {/* TEXTO OFICIAL BCN LEYCHILE */}
+              <div className="mt-5 border border-[#ddd7c8] bg-[#faf9f5] p-5">
+                <div className="flex flex-wrap items-center justify-between gap-2">
+                  <span className="text-base font-bold text-[#3d7a3a]">Respaldo oficial BCN LeyChile</span>
+                  {result.citation && (
+                    <a
+                      href={result.citation.url}
+                      target="_blank"
+                      rel="noreferrer"
+                      className="text-sm font-semibold text-[#3d7a3a] underline hover:text-[#2f5f2d]"
+                    >
+                      Abrir norma oficial →
+                    </a>
+                  )}
+                </div>
+
+                {result.citation ? (
+                  <div className="mt-2">
+                    <div className="text-base font-bold text-[#161513]">
+                      {result.citation.source} — {result.citation.article}
+                    </div>
+                    <div className="mt-2">
+                      <HighlightedPassage
+                        fullText={result.citation.full_text}
+                        highlight={result.citation.highlight}
+                      />
+                    </div>
+                  </div>
+                ) : (
+                  <p className="mt-2 text-base font-medium text-[#b54836]">
+                    Abstención obligatoria: documento fuera del dominio DOM/DGA. Cero citas inventadas.
+                  </p>
+                )}
+              </div>
+            </div>
           </div>
         </section>
 
