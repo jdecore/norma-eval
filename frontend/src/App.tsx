@@ -846,18 +846,18 @@ export default function App() {
           </div>
         </section>
 
-        {/* ACTO 4: SERVIDOR MCP EN VIVO (ESTILO BIPBOP-LABS/PORTALES) */}
+        {/* ACTO 4: CIERRE — CÓMO INTEGRAR ESTA SOLUCIÓN A REVI / CELESTE HOY (MCP) */}
         <section id="mcp" className="grid grid-cols-1 gap-3 lg:grid-cols-2">
           <div className="bg-[#ede9e0] px-8 py-14 sm:px-12">
             <h2 className="font-heavy-native text-4xl text-[#161513]">
-              Servidor MCP en vivo para agentes.
+              Cierre: cómo conectar esta solución a tus agentes hoy (MCP).
             </h2>
-              <p className="mt-4 text-base text-[#161513]">
-                Endpoint MCP real en <code className="font-mono-tabular font-bold">{API_BASE}/mcp</code> con{' '}
-                <code className="font-mono-tabular">consultar_norma_bcn</code>,{' '}
-                <code className="font-mono-tabular">clasificar_expediente</code> y{' '}
-                <code className="font-mono-tabular">estimar_ahorro_gcp</code>.
-              </p>
+            <p className="mt-4 text-base leading-relaxed text-[#161513]">
+              Para que este router local y las consultas en vivo a BCN LeyChile no queden solo en esta web, los expuse
+              como un <strong>servidor MCP</strong> en{' '}
+              <code className="font-mono-tabular font-bold">{API_BASE}/mcp</code>. Así cualquier agente (Claude Code,
+              Cursor o un subagente de Revi/Celeste) puede llamarlo directo sin reescribir su flujo.
+            </p>
             <div className="mt-6 flex flex-wrap gap-3">
               <button
                 type="button"
