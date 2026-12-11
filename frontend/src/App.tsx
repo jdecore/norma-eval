@@ -418,9 +418,9 @@ export default function App() {
           <h1 className="font-heavy-native mx-auto max-w-4xl break-words text-4xl text-[#f7f5f0] sm:text-6xl lg:text-7xl">
             El costo de IA sube por los tokens de entrada. Los modelos locales son la salida.
           </h1>
-          <p className="mx-auto mt-5 max-w-2xl text-xl leading-relaxed text-[#e3ebd9]">
-            4,3M de tokens de entrada vs. 45k de salida en Revi, más ~30% extra con el tokenizador nuevo de Claude
-            4.7+. Aquí resolvemos los 3 cuellos de botella reales con modelos locales y BCN LeyChile en vivo.
+          <p className="mx-auto mt-4 max-w-2xl text-xl leading-relaxed text-[#e3ebd9]">
+            4,3M tokens de entrada vs. 45k de salida en Revi + ~30% extra en Claude 4.7+. Solución con modelos locales
+            y BCN LeyChile en vivo.
           </p>
         </section>
 
@@ -472,15 +472,14 @@ export default function App() {
           <div className="flex flex-col justify-between bg-[#faf9f5] px-8 py-12 lg:col-span-5 sm:px-10">
             <div>
               <h2 className="font-heavy-native text-4xl text-[#161513]">
-                Nudo: activa el modelo local y prueba 5 expedientes reales.
+                Nudo: prueba el modelo local.
               </h2>
 
               <div className="mt-5 border border-[#3d7a3a] bg-[#e3ebd9] p-4">
                 <div className="flex items-center justify-between gap-2 text-sm font-bold text-[#161513]">
-                  <span>Modelo ONNX local: {BROWSER_MODEL_ID}</span>
+                  <span>{BROWSER_MODEL_ID}</span>
                   <span className="font-mono-tabular text-[#2f5f2d]">{onnxReady ? 'Activo' : `${onnxProgress}%`}</span>
                 </div>
-                <p className="mt-1 text-sm text-[#161513]">{onnxStatus}</p>
                 {(onnxLoading || onnxReady) && (
                   <div className="mt-2 h-2.5 w-full overflow-hidden border border-[#3d7a3a]/40 bg-[#faf9f5]">
                     <div
@@ -496,10 +495,10 @@ export default function App() {
                   className="mt-3 w-full bg-[#3d7a3a] px-4 py-2.5 text-sm font-semibold text-[#f7f5f0] hover:bg-[#2f5f2d] disabled:opacity-60"
                 >
                   {onnxReady
-                    ? 'Modelo ONNX activo localmente en tu navegador'
+                    ? 'ONNX activo en tu navegador'
                     : onnxLoading
-                      ? `Descargando pesos ONNX (${onnxProgress}%)...`
-                      : 'Descargar y correr modelo neuronal ONNX local'}
+                      ? `Descargando (${onnxProgress}%)...`
+                      : 'Activar modelo ONNX local'}
                 </button>
               </div>
 
@@ -840,13 +839,12 @@ export default function App() {
             <h2 className="font-heavy-native text-4xl text-[#161513]">
               Servidor MCP en vivo para agentes.
             </h2>
-            <p className="mt-4 text-lg leading-relaxed text-[#161513]">
-              Inspirado en <code className="font-mono-tabular font-bold">BipBop-Labs/portales</code>, expuse un
-              servidor MCP HTTP real en <code className="font-mono-tabular font-bold">{API_BASE}/mcp</code> con 3
-              herramientas: <code className="font-mono-tabular">consultar_norma_bcn</code>,{' '}
-              <code className="font-mono-tabular">clasificar_expediente</code> y{' '}
-              <code className="font-mono-tabular">estimar_ahorro_gcp</code>.
-            </p>
+              <p className="mt-4 text-base text-[#161513]">
+                Endpoint MCP real en <code className="font-mono-tabular font-bold">{API_BASE}/mcp</code> con{' '}
+                <code className="font-mono-tabular">consultar_norma_bcn</code>,{' '}
+                <code className="font-mono-tabular">clasificar_expediente</code> y{' '}
+                <code className="font-mono-tabular">estimar_ahorro_gcp</code>.
+              </p>
             <div className="mt-6 flex flex-wrap gap-3">
               <button
                 type="button"
