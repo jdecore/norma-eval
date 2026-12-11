@@ -223,6 +223,18 @@ export default function App() {
       });
       setOnnxReady(true);
       setEngineMode('browser_onnx');
+      const current = SAMPLE_PDFS.find((s) => s.id === selectedPdf) ?? SAMPLE_PDFS[0];
+      const corpus = liveArticles.length > 0 ? liveArticles : result.citation ? [result.citation] : [];
+      if (corpus.length > 0) {
+        const neural = (await evaluateWithBrowserNeuralModel(current.query, corpus)) as FullEvaluation;
+        neural.pdf_meta = {
+          filename: current.filename,
+          pages: 1,
+          chars_extracted: current.query.length,
+          preview: current.query,
+        };
+        setResult(neural);
+      }
     } catch {
       setOnnxStatus('Render está despertando; vuelve a pulsar en unos segundos.');
     } finally {
