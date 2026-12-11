@@ -481,18 +481,57 @@ export default function App() {
             <h3 className="text-3xl font-bold text-[#161513]">Qué incluye este repositorio</h3>
             <ul className="mt-5 space-y-3 text-base text-[#161513]">
               <li>
-                <strong>Backend Python + FastAPI:</strong> endpoint <code className="font-mono-tabular">/api/evaluate</code>,
-                tests <code className="font-mono-tabular">pytest</code> y <code className="font-mono-tabular">Dockerfile</code> para Hugging Face Spaces (CPU gratis).
+                <strong>Backend Python + FastAPI:</strong> endpoint <code className="font-mono-tabular">/api/evaluate</code>{' '}
+                desplegado en vivo en Render, con tests <code className="font-mono-tabular">pytest</code> y{' '}
+                <code className="font-mono-tabular">Dockerfile</code>.
               </li>
               <li>
                 <strong>Frontend TypeScript + React:</strong> citas subrayadas, traza del orquestador, simulador CLP/USD
-                y tests <code className="font-mono-tabular">Vitest</code>.
+                y tests <code className="font-mono-tabular">Vitest</code> en Cloudflare Workers.
               </li>
               <li>
                 <strong>Optimización agéntica:</strong> vista <code className="font-mono-tabular">HUMAN | AGENT</code> y{' '}
                 <code className="font-mono-tabular">/llms.txt</code>.
               </li>
             </ul>
+
+            <div className="mt-6 border-t border-[#ddd7c8] pt-5">
+              <h4 className="font-mono-tabular text-sm font-bold text-[#3d7a3a]">
+                REFERENCIAS VERIFICADAS (APA 7)
+              </h4>
+              <ul className="mt-3 space-y-2.5 text-sm leading-relaxed text-[#6b6862]">
+                <li>
+                  <a
+                    href="https://www.bcn.cl/leychile/navegar?idNorma=8201"
+                    target="_blank"
+                    rel="noreferrer"
+                    className="underline decoration-[#3d7a3a] hover:text-[#161513]"
+                  >
+                    Ministerio de Vivienda y Urbanismo. (1992). <em>Decreto 47: Fija nuevo texto de la Ordenanza General de la Ley General de Urbanismo y Construcciones (OGUC)</em>. Biblioteca del Congreso Nacional de Chile.
+                  </a>
+                </li>
+                <li>
+                  <a
+                    href="https://www.bcn.cl/leychile/navegar?idNorma=13560"
+                    target="_blank"
+                    rel="noreferrer"
+                    className="underline decoration-[#3d7a3a] hover:text-[#161513]"
+                  >
+                    Ministerio de Vivienda y Urbanismo. (1976). <em>Decreto con Fuerza de Ley 458: Aprueba nueva Ley General de Urbanismo y Construcciones (LGUC)</em>. Biblioteca del Congreso Nacional de Chile.
+                  </a>
+                </li>
+                <li>
+                  <a
+                    href="https://huggingface.co/vllm-sr/vela3.1-fast"
+                    target="_blank"
+                    rel="noreferrer"
+                    className="underline decoration-[#3d7a3a] hover:text-[#161513]"
+                  >
+                    vLLM Semantic Router. (2026). <em>vllm-sr/vela3.1-fast (380M decision model)</em> [Modelo]. Hugging Face.
+                  </a>
+                </li>
+              </ul>
+            </div>
           </div>
         </section>
 
