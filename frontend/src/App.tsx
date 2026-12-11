@@ -94,7 +94,7 @@ export default function App() {
 
   if (viewMode === 'agent') {
     return (
-      <div className="min-h-screen bg-[#161513] px-6 py-10 text-[#f7f5f0]">
+      <main className="min-h-screen bg-[#161513] px-6 py-10 text-[#f7f5f0]">
         <div className="mx-auto max-w-4xl border border-[#3a3731] bg-[#1f1e1b] p-8">
           <div className="flex flex-wrap items-center justify-between gap-4 border-b border-[#3a3731] pb-6">
             <div>
@@ -122,6 +122,7 @@ export default function App() {
         <div className="fixed right-5 bottom-5 z-50 flex rounded-full border border-[#3a3731] bg-[#1f1e1b] p-1 shadow-lg">
           <button
             type="button"
+            aria-pressed={false}
             onClick={() => setViewMode('human')}
             className="rounded-full px-4 py-1.5 text-sm font-semibold text-[#b8b3a8] hover:text-[#f7f5f0]"
           >
@@ -129,13 +130,14 @@ export default function App() {
           </button>
           <button
             type="button"
+            aria-pressed={true}
             onClick={() => setViewMode('agent')}
             className="rounded-full bg-[#3d7a3a] px-4 py-1.5 text-sm font-semibold text-[#f7f5f0]"
           >
             AGENT
           </button>
         </div>
-      </div>
+      </main>
     );
   }
 
@@ -160,7 +162,7 @@ export default function App() {
       <main className="mx-auto flex max-w-[1440px] flex-col gap-3 p-3">
         {/* HERO — COLOR SÓLIDO VERDE MUSGO BIPBOP */}
         <section className="flex min-h-[420px] flex-col items-center justify-center bg-[#3d7a3a] px-6 py-20 text-center text-[#f7f5f0]">
-          <h1 className="font-heavy-native mx-auto max-w-4xl text-5xl text-[#f7f5f0] sm:text-7xl">
+          <h1 className="font-heavy-native mx-auto max-w-4xl break-words text-4xl text-[#f7f5f0] sm:text-6xl lg:text-7xl">
             Filtrar antes del LLM ahorra dinero y frena alucinaciones.
           </h1>
           <p className="mx-auto mt-6 max-w-2xl text-xl leading-relaxed text-[#e3ebd9]">
@@ -226,6 +228,7 @@ export default function App() {
                     <button
                       key={c.id}
                       type="button"
+                      aria-pressed={active}
                       onClick={() => {
                         setSelectedPreset(c.id);
                         setQuery(c.query);
@@ -274,7 +277,10 @@ export default function App() {
             </div>
           </div>
 
-          <div className="flex flex-col justify-between bg-[#f7f5f0] px-8 py-12 lg:col-span-7 sm:px-10">
+          <div
+            aria-live="polite"
+            className="flex flex-col justify-between bg-[#f7f5f0] px-8 py-12 lg:col-span-7 sm:px-10"
+          >
             <div>
               <div className="flex flex-wrap items-center justify-between gap-3 border-b border-[#ddd7c8] pb-5">
                 <div>
@@ -523,6 +529,7 @@ export default function App() {
       <div className="fixed right-5 bottom-5 z-50 flex rounded-full border border-[#ddd7c8] bg-[#faf9f5] p-1 shadow-md">
         <button
           type="button"
+          aria-pressed={true}
           onClick={() => setViewMode('human')}
           className="rounded-full bg-[#3d7a3a] px-4 py-1.5 text-sm font-semibold text-[#f7f5f0]"
         >
@@ -530,6 +537,7 @@ export default function App() {
         </button>
         <button
           type="button"
+          aria-pressed={false}
           onClick={() => setViewMode('agent')}
           className="rounded-full px-4 py-1.5 text-sm font-semibold text-[#6b6862] hover:text-[#161513]"
         >
