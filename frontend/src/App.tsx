@@ -442,50 +442,54 @@ export default function App() {
 
       <main className="mx-auto flex max-w-[1440px] flex-col gap-3 p-3">
         {/* HERO */}
-        <section className="flex min-h-[360px] flex-col items-center justify-center bg-[#3d7a3a] px-6 py-20 text-center text-[#f7f5f0]">
+        <section className="flex min-h-[340px] flex-col items-center justify-center bg-[#3d7a3a] px-6 py-16 text-center text-[#f7f5f0]">
           <h1 className="font-heavy-native mx-auto max-w-4xl break-words text-4xl text-[#f7f5f0] sm:text-6xl lg:text-7xl">
-            Bajar la factura de Google Cloud usando modelos locales pequeños.
+            El costo de IA sube por los tokens de entrada. Los modelos locales son la salida.
           </h1>
-          <p className="mx-auto mt-6 max-w-2xl text-xl leading-relaxed text-[#e3ebd9]">
-            Sube un PDF o prueba 5 expedientes reales de DOM y DGA: el backend en Python extrae el texto, aplica el
-            router local y verifica la norma en vivo en BCN LeyChile.
+          <p className="mx-auto mt-5 max-w-2xl text-xl leading-relaxed text-[#e3ebd9]">
+            4,3M de tokens de entrada vs. 45k de salida en Revi, más ~30% extra con el tokenizador nuevo de Claude
+            4.7+. Aquí resolvemos los 3 cuellos de botella reales con modelos locales y BCN LeyChile en vivo.
           </p>
         </section>
 
-        {/* ACTO 1: INICIO */}
+        {/* ACTO 1: INICIO (DATOS REALES DE COSTO + 3 PROBLEMAS REALES ENCONTRADOS) */}
         <section id="inicio" className="grid grid-cols-1 gap-3 lg:grid-cols-2">
           <div className="flex flex-col justify-center bg-[#f7f5f0] px-8 py-14 sm:px-12">
             <h2 className="font-heavy-native text-4xl text-[#161513] sm:text-5xl">
-              Inicio: escalar solo con APIs en la nube dispara el costo por token.
+              Por qué suben los costos de API al escalar.
             </h2>
-            <p className="mt-5 text-lg leading-relaxed text-[#6b6862]">
-              En Revi el gasto está concentrado en los tokens de entrada (4.3M input vs. 45k output)
-              <Cite href="https://bipbop.cl/blog/jevi-jev-bajo-el-38-del-costo-en-revi" label="BipBop Blog" /> y la
-              propia documentación de Anthropic señala que el tokenizador de Claude 4.7+ genera ~30% más tokens por el
-              mismo texto
-              <Cite href="https://platform.claude.com/docs/en/about-claude/pricing" label="Anthropic" />. Pasar de{' '}
-              <strong>23 a 100 municipios</strong>
-              <Cite href="https://app.ia-revi.cl/" label="ia-revi.cl" /> hace necesario combinar modelos locales
-              Apache-2.0 con la nube.
-            </p>
+            <ul className="mt-5 space-y-3 text-lg leading-relaxed text-[#161513]">
+              <li>
+                <strong>4,3M tokens de entrada vs. 45k de salida</strong> en evaluaciones reales de Revi
+                <Cite href="https://bipbop.cl/blog/jevi-jev-bajo-el-38-del-costo-en-revi" label="BipBop Blog" />.
+              </li>
+              <li>
+                <strong>~30% más tokens</strong> por el mismo texto con el tokenizador nuevo de Claude 4.7+
+                <Cite href="https://platform.claude.com/docs/en/about-claude/pricing" label="Anthropic" />.
+              </li>
+              <li>
+                <strong>De 23 a 100 municipios</strong> a fines de 2027 multiplica ese consumo en la nube
+                <Cite href="https://app.ia-revi.cl/" label="ia-revi.cl" />.
+              </li>
+            </ul>
           </div>
 
           <div className="flex flex-col justify-center bg-[#ede9e0] px-8 py-14 sm:px-12">
-            <h3 className="text-3xl font-bold tracking-tight text-[#161513]">
-              Problemas reales encontrados en el ecosistema
+            <h3 className="font-heavy-native text-3xl text-[#161513] sm:text-4xl">
+              Los 3 problemas reales encontrados
             </h3>
-            <ul className="mt-4 space-y-3 text-base leading-relaxed text-[#161513]">
+            <ul className="mt-5 space-y-3 text-lg leading-relaxed text-[#161513]">
               <li>
-                <strong>Selección de ~50 tools:</strong> Jev acertó solo <strong>4/10</strong> veces en las pruebas de
-                BipBop.
+                <strong>1. Selección de ~50 tools (4/10):</strong> Jev falló al elegir herramienta entre 50 opciones
+                planas.
               </li>
               <li>
-                <strong>Poda de historial en subagentes:</strong> subió el costo <strong>7%</strong> y bajó la precisión
-                (21/45 vs. 24/45).
+                <strong>2. Poda de subagentes (21/45 vs. 24/45):</strong> recortar historial subió el costo 7% y bajó
+                la precisión.
               </li>
               <li>
-                <strong>Cuello de botella en DGA (Celeste):</strong> decenas de miles de carpetas de derechos de agua
-                esperando revisión técnica.
+                <strong>3. DGA Celeste (aguas):</strong> decenas de miles de carpetas atrasadas esperando revisión
+                técnica.
               </li>
             </ul>
           </div>
