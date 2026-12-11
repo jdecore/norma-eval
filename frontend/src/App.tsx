@@ -493,6 +493,14 @@ export default function App() {
                   <span className="font-mono-tabular text-[#2f5f2d]">{onnxReady ? 'Activo' : `${onnxProgress}%`}</span>
                 </div>
                 <p className="mt-1 text-sm text-[#161513]">{onnxStatus}</p>
+                {(onnxLoading || onnxReady) && (
+                  <div className="mt-2 h-2.5 w-full overflow-hidden border border-[#3d7a3a]/40 bg-[#faf9f5]">
+                    <div
+                      className="h-full bg-[#3d7a3a] transition-all duration-200"
+                      style={{ width: `${onnxReady ? 100 : Math.max(4, onnxProgress)}%` }}
+                    />
+                  </div>
+                )}
                 <button
                   type="button"
                   disabled={onnxLoading || onnxReady}

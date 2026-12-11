@@ -47,12 +47,23 @@ export async function loadBrowserNeuralModel(
 
   const extractor = await mod.pipeline('feature-extraction', BROWSER_MODEL_ID, {
     dtype: 'q8',
-    progress_callback: (info: { status?: string; progress?: number; file?: string }) => {
+    progress_callback: (info: {
+      status?: string;
+      progress?: number;
+      loaded?: number;
+      total?: number;
+      file?: string;
+    }) => {
       if (typeof info.progress === 'number') {
-        const pct = Math.round(info.progress);
-        onProgress?.(pct, `Descargando ${info.file ?? 'pesos ONNX'} (${pct}%)`);
-      } else if (info.status) {
-        onProgress?.(12, `Preparando ${info.status}...`);
+        const pct = Math.min(99, Math.max(1, Math.round(info.progress)));
+        const mbLoaded = typeof info.loaded === 'number' ? (info.loaded / 1048576).toFixed(1) : null;
+        const mbTotal = typeof info.total === 'number' ? (info.total / 1048576).toFixed(1) : null;
+        const sizeLabel = mbLoaded && mbTotal ? ` · ${mbLoaded}/${mbTotal} MB` : '';
+        onProgress?.(pct, `Descargando ${info.file ?? 'pesos ONNX'} (${pct}%${sizeLabel})`);
+      } else if (info.status === 'initiate' && info.file) {
+        onProgress?.(8, `Conectando ${info.file}...`);
+      } else if (info.status === 'ready') {
+        onProgress?.(100, 'Modelo neuronal ONNX activo localmente en tu computador');
       }
     },
   });
