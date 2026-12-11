@@ -4,8 +4,10 @@ from __future__ import annotations
 
 import io
 from dataclasses import asdict
+import httpx
 from fastapi import FastAPI, File, HTTPException, UploadFile
 from fastapi.middleware.cors import CORSMiddleware
+from fastapi.responses import StreamingResponse
 from pydantic import BaseModel, Field
 from pypdf import PdfReader
 
@@ -134,6 +136,29 @@ MCP_TOOLS = [
         },
     },
 ]
+
+
+@app.get("/api/hf-proxy/{path:path}")
+async def hf_proxy(path: str):
+    """Proxy CORS en streaming para descargar pesos ONNX en el navegador sin bloqueo CORS."""
+    allowed_prefix = "Xenova/paraphrase-multilingual-MiniLM-L12-v2/"
+    if not path.startswith(allowed_prefix):
+        raise HTTPException(status_code=403, detail="Solo se permite el modelo ONNX configurado.")
+    target_url = f"https://huggingface.co/{path}"
+
+    async def stream():
+        async with httpx.AsyncClient(follow_redirects=True, timeout=60.0) as client:
+            async with client.stream("GET", target_url) as resp:
+                if resp.status_code >= 400:
+                    raise HTTPException(status_code=resp.status_code, detail="Error al descargar desde Hugging Face.")
+                async for chunk in resp.aiter_bytes(chunk_size=65536):
+                    yield chunk
+
+    return StreamingResponse(
+        stream(),
+        media_type="application/octet-stream",
+        headers={"Access-Control-Allow-Origin": "*", "Cache-Control": "public, max-age=86400"},
+    )
 
 
 @app.post("/mcp")

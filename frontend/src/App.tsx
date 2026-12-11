@@ -1,5 +1,10 @@
 import { useEffect, useMemo, useState, type ChangeEvent } from 'react';
 import { evaluateLocally, type EvaluationResult, type NormativeCitation } from './engine';
+import {
+  evaluateWithBrowserNeuralModel,
+  isBrowserModelReady,
+  loadBrowserNeuralModel,
+} from './localModel';
 
 const API_BASE = (
   (import.meta.env.VITE_API_URL as string | undefined) || 'https://norma-eval.onrender.com'
@@ -162,9 +167,14 @@ export default function App() {
 
   const [selectedPdf, setSelectedPdf] = useState<string>(SAMPLE_PDFS[0].id);
   const [result, setResult] = useState<FullEvaluation>(() => evaluateLocally(SAMPLE_PDFS[0].query));
-  const [engineMode, setEngineMode] = useState<'fastapi' | 'local'>('local');
+  const [engineMode, setEngineMode] = useState<'fastapi' | 'browser_onnx' | 'local'>('local');
   const [loading, setLoading] = useState(false);
   const [uploadError, setUploadError] = useState<string | null>(null);
+
+  const [onnxLoading, setOnnxLoading] = useState(false);
+  const [onnxProgress, setOnnxProgress] = useState(0);
+  const [onnxStatus, setOnnxStatus] = useState('Listo para descargar pesos ONNX reales vía proxy CORS');
+  const [onnxReady, setOnnxReady] = useState(false);
 
   const [liveArticles, setLiveArticles] = useState<NormativeCitation[]>([]);
   const [bcnStatus, setBcnStatus] = useState<'cargando' | 'vivo' | 'offline'>('cargando');
@@ -204,10 +214,45 @@ export default function App() {
     };
   }, []);
 
+  async function handleLoadOnnx() {
+    setOnnxLoading(true);
+    try {
+      await loadBrowserNeuralModel(API_BASE, (pct, status) => {
+        setOnnxProgress(pct);
+        setOnnxStatus(status);
+      });
+      setOnnxReady(true);
+      setEngineMode('browser_onnx');
+    } catch {
+      setOnnxStatus('Render está despertando; vuelve a pulsar en unos segundos.');
+    } finally {
+      setOnnxLoading(false);
+    }
+  }
+
   async function runSamplePdf(sample: (typeof SAMPLE_PDFS)[number]) {
     setSelectedPdf(sample.id);
     setUploadError(null);
     setLoading(true);
+
+    if (isBrowserModelReady() && liveArticles.length > 0) {
+      try {
+        const neural = (await evaluateWithBrowserNeuralModel(sample.query, liveArticles)) as FullEvaluation;
+        neural.pdf_meta = {
+          filename: sample.filename,
+          pages: 1,
+          chars_extracted: sample.query.length,
+          preview: sample.query,
+        };
+        setResult(neural);
+        setEngineMode('browser_onnx');
+        setLoading(false);
+        return;
+      } catch {
+        // continúa a FastAPI
+      }
+    }
+
     try {
       const res = await fetch(`${API_BASE}/api/evaluate`, {
         method: 'POST',
@@ -442,7 +487,27 @@ export default function App() {
                 Nudo: sube un PDF real o elige uno de los 5 expedientes.
               </h2>
 
-              <div className="mt-5 border-2 border-dashed border-[#3d7a3a] bg-[#e3ebd9]/60 p-4">
+              <div className="mt-5 border border-[#3d7a3a] bg-[#e3ebd9] p-4">
+                <div className="flex items-center justify-between gap-2 text-sm font-bold text-[#161513]">
+                  <span>Modelo neuronal ONNX en tu computador</span>
+                  <span className="font-mono-tabular text-[#2f5f2d]">{onnxReady ? 'Activo' : `${onnxProgress}%`}</span>
+                </div>
+                <p className="mt-1 text-sm text-[#161513]">{onnxStatus}</p>
+                <button
+                  type="button"
+                  disabled={onnxLoading || onnxReady}
+                  onClick={() => void handleLoadOnnx()}
+                  className="mt-3 w-full bg-[#3d7a3a] px-4 py-2.5 text-sm font-semibold text-[#f7f5f0] hover:bg-[#2f5f2d] disabled:opacity-60"
+                >
+                  {onnxReady
+                    ? 'Modelo ONNX activo localmente en tu navegador'
+                    : onnxLoading
+                      ? `Descargando pesos ONNX (${onnxProgress}%)...`
+                      : 'Descargar y correr modelo neuronal ONNX local'}
+                </button>
+              </div>
+
+              <div className="mt-4 border-2 border-dashed border-[#3d7a3a] bg-[#e3ebd9]/60 p-4">
                 <label htmlFor="pdf-upload" className="block text-base font-bold text-[#161513]">
                   Subir tu propio PDF (máx. 10 MB)
                 </label>
@@ -492,7 +557,14 @@ export default function App() {
                     ? 'Conectando a Render...'
                     : 'Render despertando'}
               </strong>{' '}
-              · Motor: <strong className="text-[#161513]">{engineMode === 'fastapi' ? 'FastAPI Render' : 'Local'}</strong>
+              · Motor:{' '}
+              <strong className="text-[#161513]">
+                {engineMode === 'browser_onnx'
+                  ? 'Modelo ONNX real en tu computador'
+                  : engineMode === 'fastapi'
+                    ? 'FastAPI Render'
+                    : 'Local'}
+              </strong>
             </div>
           </div>
 
