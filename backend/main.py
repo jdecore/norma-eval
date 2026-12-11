@@ -146,6 +146,19 @@ async def hf_proxy(path: str):
         raise HTTPException(status_code=403, detail="Solo se permite el modelo ONNX configurado.")
     target_url = f"https://huggingface.co/{path}"
 
+    headers = {
+        "Access-Control-Allow-Origin": "*",
+        "Access-Control-Expose-Headers": "Content-Length",
+        "Cache-Control": "public, max-age=86400",
+    }
+    try:
+        async with httpx.AsyncClient(follow_redirects=True, timeout=15.0) as client:
+            head = await client.head(target_url)
+            if "content-length" in head.headers:
+                headers["Content-Length"] = head.headers["content-length"]
+    except Exception:
+        pass
+
     async def stream():
         async with httpx.AsyncClient(follow_redirects=True, timeout=60.0) as client:
             async with client.stream("GET", target_url) as resp:
@@ -157,7 +170,7 @@ async def hf_proxy(path: str):
     return StreamingResponse(
         stream(),
         media_type="application/octet-stream",
-        headers={"Access-Control-Allow-Origin": "*", "Cache-Control": "public, max-age=86400"},
+        headers=headers,
     )
 
 
