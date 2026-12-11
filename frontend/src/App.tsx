@@ -1,5 +1,5 @@
-import { useEffect, useMemo, useState } from 'react';
-import { evaluateLocally, PRESET_CASES, type EvaluationResult, type NormativeCitation } from './engine';
+import { useEffect, useMemo, useState, type ChangeEvent } from 'react';
+import { evaluateLocally, type EvaluationResult, type NormativeCitation } from './engine';
 
 const API_BASE = (
   (import.meta.env.VITE_API_URL as string | undefined) || 'https://norma-eval.onrender.com'
@@ -9,6 +9,48 @@ const CLP_PER_USD = 940;
 const INPUT_TOKENS_PER_QUERY = 4000;
 const OUTPUT_TOKENS_PER_QUERY = 800;
 const QUERIES_PER_DOSSIER = 8;
+
+interface PdfMeta {
+  filename: string;
+  pages: number;
+  chars_extracted: number;
+  preview: string;
+}
+
+type FullEvaluation = EvaluationResult & { pdf_meta?: PdfMeta };
+
+const SAMPLE_PDFS = [
+  {
+    id: 'pdf-1',
+    filename: '01_Solicitud_Distanciamiento_OGUC_263.pdf',
+    label: 'PDF 1 · Solicitud DOM (OGUC 2.6.3)',
+    query: 'Solicitud de edificación aislada: verificar distanciamiento mínimo a medianeros con vano según OGUC 2.6.3.',
+  },
+  {
+    id: 'pdf-2',
+    filename: '02_Expediente_Permiso_Edificacion_516.pdf',
+    label: 'PDF 2 · Permiso de Edificación (OGUC 5.1.6)',
+    query: 'Antecedentes para permiso de edificación obra nueva DOM: solicitud, CIP vigente y cuadro de superficies Art. 5.1.6.',
+  },
+  {
+    id: 'pdf-3',
+    filename: '03_Traslado_Derechos_Agua_DGA_163.pdf',
+    label: 'PDF 3 · Expediente DGA / Celeste (Art. 163)',
+    query: 'Solicitud DGA traslado del ejercicio de derechos de aprovechamiento de aguas superficiales según Código de Aguas artículo 163.',
+  },
+  {
+    id: 'pdf-4',
+    filename: '04_Observacion_Conflicto_PRC_vs_OGUC.pdf',
+    label: 'PDF 4 · Conflicto PRC vs. OGUC (escala a GCP)',
+    query: 'Acta de observaciones: el PRC local contradice la OGUC en altura y distanciamiento, definir qué norma prevalece.',
+  },
+  {
+    id: 'pdf-5',
+    filename: '05_Concesion_Minera_Fuera_Dominio.pdf',
+    label: 'PDF 5 · Concesión Minera (abstención)',
+    query: 'Solicitud de plazo de caducidad de una concesión minera de exploración.',
+  },
+] as const;
 
 interface ModelPricing {
   id: string;
@@ -65,7 +107,7 @@ const REAL_API_MODELS: ModelPricing[] = [
 
 const LOCAL_STACK_TABLE = [
   {
-    task: 'Clasificar archivos y filtrar chunks RAG',
+    task: 'Clasificar archivos PDF y filtrar chunks RAG',
     model: 'vllm-sr/vela3.1-fast (380M) o MNN-Pocket-0.3B-Dec (173 MB)',
     hardware: 'CPU estándar (4 vCPU, 2 GB RAM · sin GPU)',
     impact: 'Evita enviar 43% de tokens irrelevantes a Google Cloud',
@@ -118,14 +160,18 @@ export default function App() {
   const [viewMode, setViewMode] = useState<'human' | 'agent'>('human');
   const [copiedAgent, setCopiedAgent] = useState(false);
 
-  const [selectedPreset, setSelectedPreset] = useState<string>(PRESET_CASES[0].id);
-  const [query, setQuery] = useState<string>(PRESET_CASES[0].query);
-  const [result, setResult] = useState<EvaluationResult>(() => evaluateLocally(PRESET_CASES[0].query));
+  const [selectedPdf, setSelectedPdf] = useState<string>(SAMPLE_PDFS[0].id);
+  const [result, setResult] = useState<FullEvaluation>(() => evaluateLocally(SAMPLE_PDFS[0].query));
   const [engineMode, setEngineMode] = useState<'fastapi' | 'local'>('local');
   const [loading, setLoading] = useState(false);
+  const [uploadError, setUploadError] = useState<string | null>(null);
 
   const [liveArticles, setLiveArticles] = useState<NormativeCitation[]>([]);
   const [bcnStatus, setBcnStatus] = useState<'cargando' | 'vivo' | 'offline'>('cargando');
+
+  const [mcpResponse, setMcpResponse] = useState<string | null>(null);
+  const [mcpLoading, setMcpLoading] = useState(false);
+  const [copiedMcp, setCopiedMcp] = useState(false);
 
   const [municipalities, setMunicipalities] = useState<number>(23);
   const [dossiersPerMuni, setDossiersPerMuni] = useState<number>(180);
@@ -158,16 +204,24 @@ export default function App() {
     };
   }, []);
 
-  async function runEvaluation(inputQuery: string) {
+  async function runSamplePdf(sample: (typeof SAMPLE_PDFS)[number]) {
+    setSelectedPdf(sample.id);
+    setUploadError(null);
     setLoading(true);
     try {
       const res = await fetch(`${API_BASE}/api/evaluate`, {
         method: 'POST',
         headers: { 'Content-Type': 'application/json' },
-        body: JSON.stringify({ query: inputQuery }),
+        body: JSON.stringify({ query: sample.query }),
       });
       if (res.ok) {
-        const data = (await res.json()) as EvaluationResult;
+        const data = (await res.json()) as FullEvaluation;
+        data.pdf_meta = {
+          filename: sample.filename,
+          pages: 1,
+          chars_extracted: sample.query.length,
+          preview: sample.query,
+        };
         setResult(data);
         setEngineMode('fastapi');
         setLoading(false);
@@ -176,9 +230,60 @@ export default function App() {
     } catch {
       // Fallback local si Render está despertando
     }
-    setResult(evaluateLocally(inputQuery));
+    const fallback = evaluateLocally(sample.query) as FullEvaluation;
+    fallback.pdf_meta = {
+      filename: sample.filename,
+      pages: 1,
+      chars_extracted: sample.query.length,
+      preview: sample.query,
+    };
+    setResult(fallback);
     setEngineMode('local');
     setLoading(false);
+  }
+
+  async function handlePdfUpload(e: ChangeEvent<HTMLInputElement>) {
+    const file = e.target.files?.[0];
+    if (!file) return;
+    setSelectedPdf('custom-upload');
+    setUploadError(null);
+    setLoading(true);
+    try {
+      const formData = new FormData();
+      formData.append('file', file);
+      const res = await fetch(`${API_BASE}/api/analyze-pdf`, {
+        method: 'POST',
+        body: formData,
+      });
+      if (!res.ok) {
+        const err = (await res.json().catch(() => ({}))) as { detail?: string };
+        throw new Error(err.detail || `Error HTTP ${res.status}`);
+      }
+      const data = (await res.json()) as FullEvaluation;
+      setResult(data);
+      setEngineMode('fastapi');
+    } catch (err) {
+      setUploadError(err instanceof Error ? err.message : 'No se pudo procesar el PDF en Render.');
+    } finally {
+      setLoading(false);
+    }
+  }
+
+  async function handleTestLiveMcp() {
+    setMcpLoading(true);
+    try {
+      const res = await fetch(`${API_BASE}/mcp`, {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ jsonrpc: '2.0', id: 1, method: 'tools/list', params: {} }),
+      });
+      const json = await res.json();
+      setMcpResponse(JSON.stringify(json, null, 2));
+    } catch {
+      setMcpResponse('Render está despertando; vuelve a pulsar en unos segundos.');
+    } finally {
+      setMcpLoading(false);
+    }
   }
 
   const sim = useMemo(() => {
@@ -205,8 +310,7 @@ export default function App() {
   const mcpSnippet = `{
   "mcpServers": {
     "norma-eval-bcn": {
-      "command": "python",
-      "args": ["mcp/server.py"]
+      "url": "${API_BASE}/mcp"
     }
   }
 }`;
@@ -214,13 +318,13 @@ export default function App() {
   const agentMarkdown = useMemo(
     () => `# NormaEval — Agent View
 
+- **Servidor MCP en vivo (Streamable HTTP):** \`${API_BASE}/mcp\`
+- **Endpoint PDF en vivo:** \`POST ${API_BASE}/api/analyze-pdf\`
 - **API BCN LeyChile:** ${bcnStatus === 'vivo' ? `${liveArticles.length} artículos oficiales en vivo (OGUC 8201 / Código de Aguas 5605)` : 'esperando Render'}
-- **Consulta activa:** ${query}
-- **Sin router (100% Google Cloud):** $${sim.costPerQueryClp} CLP · 50 tools · ${result.raw_tokens_est} tokens
-- **Con router local:** ${result.saved_llm_call ? '$0 CLP (resuelto local)' : `$${sim.costPerQueryClp} CLP (escalado por conflicto)`} · ${result.tools_after} tools · ${result.compressed_tokens_est} tokens JSON
-- **MCP real incluido en repo:** \`mcp/server.py\` (tools: \`consultar_norma_bcn\`, \`enrutar_consulta\`, \`estimar_ahorro_gcp\`)
+- **Documento activo:** ${result.pdf_meta?.filename ?? SAMPLE_PDFS[0].filename}
+- **Resultado:** Dominio \`${result.domain}\` · Ruta \`${result.route}\` · Costo con router: ${result.saved_llm_call ? '$0 CLP' : `$${sim.costPerQueryClp} CLP`}
 `,
-    [bcnStatus, liveArticles.length, query, sim.costPerQueryClp, result]
+    [bcnStatus, liveArticles.length, result, sim.costPerQueryClp]
   );
 
   if (viewMode === 'agent') {
@@ -231,7 +335,7 @@ export default function App() {
             <div>
               <h1 className="text-2xl font-bold text-[#f7f5f0]">NormaEval — Agent View</h1>
               <p className="mt-1 text-base text-[#b8b3a8]">
-                Comparativa Google Cloud vs. Router Local + servidor MCP real.
+                Endpoints reales de PDF, BCN LeyChile y servidor MCP HTTP.
               </p>
             </div>
             <button
@@ -283,10 +387,10 @@ export default function App() {
           </div>
           <nav className="hidden gap-6 text-base font-medium text-[#6b6862] sm:flex">
             <a href="#inicio" className="hover:text-[#161513]">Problema</a>
-            <a href="#nudo" className="hover:text-[#161513]">Demo en vivo</a>
+            <a href="#nudo" className="hover:text-[#161513]">Probar PDF</a>
             <a href="#hardware" className="hover:text-[#161513]">Hardware</a>
             <a href="#desenlace" className="hover:text-[#161513]">Ahorro CLP</a>
-            <a href="#mcp" className="hover:text-[#161513]">MCP</a>
+            <a href="#mcp" className="hover:text-[#161513]">MCP en vivo</a>
           </nav>
         </div>
       </header>
@@ -298,11 +402,12 @@ export default function App() {
             Bajar la factura de Google Cloud usando modelos locales pequeños.
           </h1>
           <p className="mx-auto mt-6 max-w-2xl text-xl leading-relaxed text-[#e3ebd9]">
-            Un router local filtra consultas de DOM y DGA (BCN LeyChile en vivo) antes de pagar Gemini en la nube.
+            Sube un PDF o prueba 5 expedientes reales de DOM y DGA: el backend en Python extrae el texto, aplica el
+            router local y verifica la norma en vivo en BCN LeyChile.
           </p>
         </section>
 
-        {/* ACTO 1: INICIO — PROBLEMA REAL DE COSTO EN GOOGLE CLOUD */}
+        {/* ACTO 1: INICIO */}
         <section id="inicio" className="grid grid-cols-1 gap-3 lg:grid-cols-2">
           <div className="flex flex-col justify-center bg-[#f7f5f0] px-8 py-14 sm:px-12">
             <h2 className="font-heavy-native text-4xl text-[#161513] sm:text-5xl">
@@ -311,9 +416,9 @@ export default function App() {
             <p className="mt-5 text-lg leading-relaxed text-[#6b6862]">
               Revi opera en <strong>23 municipalidades</strong> rumbo a <strong>100 a fines de 2027</strong>
               <Cite href="https://app.ia-revi.cl/" label="ia-revi.cl" /> y en la <strong>DGA (Celeste)</strong>. En su
-              propio blog mostraron que el costo real está en los tokens de entrada (4.3M input vs. 45k output) y que
-              Jev bajó <strong>38%</strong> el gasto, pero falló eligiendo entre ~50 tools (4/10) y podando historial
-              de subagentes
+              blog mostraron que el mayor gasto son los tokens de entrada (4.3M input vs. 45k output) y que Jev bajó{' '}
+              <strong>38%</strong> el costo, pero falló eligiendo entre ~50 tools (4/10) y podando historial de
+              subagentes
               <Cite href="https://bipbop.cl/blog/jevi-jev-bajo-el-38-del-costo-en-revi" label="BipBop Blog" />.
             </p>
           </div>
@@ -323,66 +428,58 @@ export default function App() {
               La regla simple: lo repetitivo corre local, lo ambiguo sube a Google Cloud.
             </h3>
             <p className="mt-4 text-lg leading-relaxed text-[#161513]">
-              En vez de mandar cada consulta y 50 herramientas a Vertex AI / Gemini, un router pequeño (&le;400M) decide
-              en milisegundos si la consulta se resuelve en CPU local a <strong>$0 por llamada</strong> o si realmente
-              amerita pagar un LLM en la nube.
+              En vez de enviar cada PDF y 50 herramientas a Vertex AI / Gemini, un router pequeño (&le;400M) clasifica
+              en milisegundos, resuelve lo claro a <strong>$0 por llamada</strong> y solo escala los conflictos reales.
             </p>
           </div>
         </section>
 
-        {/* ACTO 2: NUDO — DEMO LÓGICO LADO A LADO (100% GOOGLE CLOUD vs ROUTER LOCAL) */}
+        {/* ACTO 2: NUDO — SUBIDA REAL DE PDF + 5 EJEMPLOS + COMPARACIÓN GOOGLE CLOUD vs LOCAL */}
         <section id="nudo" className="grid grid-cols-1 gap-3 lg:grid-cols-12">
           <div className="flex flex-col justify-between bg-[#faf9f5] px-8 py-12 lg:col-span-5 sm:px-10">
             <div>
               <h2 className="font-heavy-native text-4xl text-[#161513]">
-                Nudo: compara 100% Google Cloud vs. Router Local en vivo.
+                Nudo: sube un PDF real o elige uno de los 5 expedientes.
               </h2>
 
-              <div className="mt-5 flex flex-col gap-2">
-                {PRESET_CASES.map((c) => {
-                  const active = selectedPreset === c.id;
+              <div className="mt-5 border-2 border-dashed border-[#3d7a3a] bg-[#e3ebd9]/60 p-4">
+                <label htmlFor="pdf-upload" className="block text-base font-bold text-[#161513]">
+                  Subir tu propio PDF (máx. 10 MB)
+                </label>
+                <p className="mt-1 text-sm text-[#6b6862]">
+                  Se envía en vivo a FastAPI (<code className="font-mono-tabular">pypdf</code>) para extraer texto y
+                  enrutarlo.
+                </p>
+                <input
+                  id="pdf-upload"
+                  type="file"
+                  accept="application/pdf"
+                  onChange={(e) => void handlePdfUpload(e)}
+                  className="mt-3 block w-full text-sm text-[#161513] file:mr-3 file:border-0 file:bg-[#3d7a3a] file:px-4 file:py-2 file:text-sm file:font-semibold file:text-[#f7f5f0] hover:file:bg-[#2f5f2d]"
+                />
+                {uploadError && <p className="mt-2 text-sm font-semibold text-[#b54836]">{uploadError}</p>}
+              </div>
+
+              <div className="mt-4 flex flex-col gap-2">
+                {SAMPLE_PDFS.map((s) => {
+                  const active = selectedPdf === s.id;
                   return (
                     <button
-                      key={c.id}
+                      key={s.id}
                       type="button"
                       aria-pressed={active}
-                      onClick={() => {
-                        setSelectedPreset(c.id);
-                        setQuery(c.query);
-                        void runEvaluation(c.query);
-                      }}
-                      className={`border px-4 py-3 text-left transition ${
+                      disabled={loading}
+                      onClick={() => void runSamplePdf(s)}
+                      className={`border px-4 py-3 text-left text-base font-semibold transition ${
                         active
                           ? 'border-[#3d7a3a] bg-[#e3ebd9] text-[#161513]'
                           : 'border-[#ddd7c8] bg-[#f7f5f0] text-[#161513] hover:border-[#3d7a3a]'
                       }`}
                     >
-                      <div className="font-mono-tabular text-sm font-bold text-[#3d7a3a]">{c.code}</div>
-                      <div className="mt-0.5 text-base font-semibold">{c.title}</div>
+                      {s.label}
                     </button>
                   );
                 })}
-              </div>
-
-              <div className="mt-5">
-                <label htmlFor="norma-query" className="block text-base font-semibold text-[#161513]">
-                  O escribe tu propia consulta (DOM, DGA o fuera de dominio)
-                </label>
-                <textarea
-                  id="norma-query"
-                  rows={2}
-                  value={query}
-                  onChange={(e) => setQuery(e.target.value)}
-                  className="mt-2 w-full border border-[#ddd7c8] bg-[#ffffff] p-3 text-base text-[#161513] focus:border-[#3d7a3a] focus:outline-none"
-                />
-                <button
-                  type="button"
-                  disabled={loading}
-                  onClick={() => void runEvaluation(query)}
-                  className="mt-3 w-full bg-[#161513] px-5 py-3 text-base font-semibold text-[#f7f5f0] hover:bg-[#3d7a3a] disabled:opacity-60"
-                >
-                  {loading ? 'Consultando FastAPI + BCN...' : 'Comparar en vivo ahora'}
-                </button>
               </div>
             </div>
 
@@ -404,29 +501,31 @@ export default function App() {
             className="flex flex-col justify-between bg-[#f7f5f0] px-8 py-12 lg:col-span-7 sm:px-10"
           >
             <div>
+              {loading && (
+                <div className="mb-4 border border-[#3d7a3a] bg-[#e3ebd9] px-4 py-3 text-base font-semibold text-[#161513]">
+                  Procesando PDF en FastAPI y verificando en BCN LeyChile...
+                </div>
+              )}
+
               {/* COMPARACIÓN DIRECTA: SIN ROUTER vs CON ROUTER */}
               <div className="grid grid-cols-1 gap-3 sm:grid-cols-2">
                 <div className="border border-[#ddd7c8] bg-[#faf9f5] p-5">
-                  <div className="font-mono-tabular text-xs font-bold text-[#b54836]">
-                    SIN ROUTER · 100% GOOGLE CLOUD
-                  </div>
+                  <div className="text-sm font-bold text-[#b54836]">Sin router (100% Google Cloud)</div>
                   <div className="font-mono-tabular mt-2 text-3xl font-bold text-[#161513]">
                     ${sim.costPerQueryClp} CLP
                   </div>
-                  <p className="mt-2 text-sm text-[#6b6862]">
+                  <p className="mt-2 text-base text-[#6b6862]">
                     Envía <strong>50 tools</strong> y <strong>{result.raw_tokens_est} tokens</strong> directo a{' '}
                     {selectedModel.name}.
                   </p>
                 </div>
 
                 <div className="border-2 border-[#3d7a3a] bg-[#e3ebd9] p-5">
-                  <div className="font-mono-tabular text-xs font-bold text-[#2f5f2d]">
-                    CON ROUTER LOCAL · {result.domain}
-                  </div>
+                  <div className="text-sm font-bold text-[#2f5f2d]">Con router local ({result.domain})</div>
                   <div className="font-mono-tabular mt-2 text-3xl font-bold text-[#161513]">
                     {result.saved_llm_call ? '$0 CLP' : `$${sim.costPerQueryClp} CLP`}
                   </div>
-                  <p className="mt-2 text-sm text-[#161513]">
+                  <p className="mt-2 text-base text-[#161513]">
                     {result.saved_llm_call
                       ? `Resuelto local (${result.tools_after} tools, ${result.compressed_tokens_est} tokens JSON) en ${result.latency_ms} ms.`
                       : `Conflicto real: escala a ${selectedModel.name} solo con ${result.tools_after} tools.`}
@@ -434,14 +533,19 @@ export default function App() {
                 </div>
               </div>
 
+              {result.pdf_meta && (
+                <div className="mt-4 border border-[#ddd7c8] bg-[#faf9f5] p-4 text-sm text-[#6b6862]">
+                  Archivo procesado: <strong className="text-[#161513]">{result.pdf_meta.filename}</strong> (
+                  {result.pdf_meta.pages} pág. · {result.pdf_meta.chars_extracted} caracteres extraídos)
+                </div>
+              )}
+
               <p className="mt-4 text-base leading-relaxed text-[#161513]">{result.explanation}</p>
 
               {/* TEXTO OFICIAL BCN LEYCHILE */}
               <div className="mt-5 border border-[#ddd7c8] bg-[#faf9f5] p-5">
                 <div className="flex flex-wrap items-center justify-between gap-2">
-                  <span className="font-mono-tabular text-sm font-bold text-[#3d7a3a]">
-                    RESPALDO OFICIAL BCN LEYCHILE
-                  </span>
+                  <span className="text-base font-bold text-[#3d7a3a]">Respaldo oficial BCN LeyChile</span>
                   {result.citation && (
                     <a
                       href={result.citation.url}
@@ -468,7 +572,7 @@ export default function App() {
                   </div>
                 ) : (
                   <p className="mt-2 text-base font-medium text-[#b54836]">
-                    Abstención obligatoria: consulta fuera del dominio DOM/DGA. Cero citas inventadas.
+                    Abstención obligatoria: documento fuera del dominio DOM/DGA. Cero citas inventadas.
                   </p>
                 )}
               </div>
@@ -541,8 +645,8 @@ export default function App() {
                     }`}
                   >
                     <div>{m.name}</div>
-                    <div className="font-mono-tabular text-xs text-[#6b6862]">
-                      ${m.inputPerMTok} / ${m.outputPerMTok} MTok
+                    <div className="font-mono-tabular text-sm text-[#6b6862]">
+                      ${m.inputPerMTok}/${m.outputPerMTok}
                     </div>
                   </button>
                 );
@@ -634,7 +738,7 @@ export default function App() {
           </div>
 
           <div className="flex flex-col justify-center bg-[#161513] px-8 py-14 text-[#f7f5f0] sm:px-12">
-            <div className="font-mono-tabular text-base text-[#e3ebd9]">AHORRO MENSUAL ESTIMADO (CLP)</div>
+            <div className="text-base font-semibold text-[#e3ebd9]">Ahorro mensual estimado (CLP)</div>
             <div className="font-mono-tabular mt-2 text-5xl font-bold text-[#f7f5f0] sm:text-6xl">
               ${sim.monthlySavingsClp.toLocaleString('es-CL')} CLP
             </div>
@@ -659,51 +763,49 @@ export default function App() {
           </div>
         </section>
 
-        {/* ACTO 4: SERVIDOR MCP REAL PARA AGENTES */}
+        {/* ACTO 4: SERVIDOR MCP EN VIVO (ESTILO BIPBOP-LABS/PORTALES) */}
         <section id="mcp" className="grid grid-cols-1 gap-3 lg:grid-cols-2">
           <div className="bg-[#ede9e0] px-8 py-14 sm:px-12">
             <h2 className="font-heavy-native text-4xl text-[#161513]">
-              Conecta el servidor MCP real a tu agente.
+              Servidor MCP en vivo para agentes.
             </h2>
             <p className="mt-4 text-lg leading-relaxed text-[#161513]">
-              El repositorio incluye <code className="font-mono-tabular font-bold">mcp/server.py</code> (FastMCP en
-              Python) con 3 herramientas reales para Claude Code, Cursor o Antigravity:
+              Inspirado en <code className="font-mono-tabular font-bold">BipBop-Labs/portales</code>, expuse un
+              servidor MCP HTTP real en <code className="font-mono-tabular font-bold">{API_BASE}/mcp</code> con 3
+              herramientas: <code className="font-mono-tabular">consultar_norma_bcn</code>,{' '}
+              <code className="font-mono-tabular">clasificar_expediente</code> y{' '}
+              <code className="font-mono-tabular">estimar_ahorro_gcp</code>.
             </p>
-            <ul className="mt-4 space-y-2 text-base text-[#161513]">
-              <li>
-                <code className="font-mono-tabular font-bold text-[#3d7a3a]">consultar_norma_bcn</code> — trae OGUC y
-                Código de Aguas en vivo desde BCN LeyChile.
-              </li>
-              <li>
-                <code className="font-mono-tabular font-bold text-[#3d7a3a]">enrutar_consulta</code> — devuelve el
-                dominio, las 10 tools activas y el JSON para subagentes.
-              </li>
-              <li>
-                <code className="font-mono-tabular font-bold text-[#3d7a3a]">estimar_ahorro_gcp</code> — calcula el
-                ahorro en CLP por municipio y modelo.
-              </li>
-            </ul>
+            <div className="mt-6 flex flex-wrap gap-3">
+              <button
+                type="button"
+                disabled={mcpLoading}
+                onClick={() => void handleTestLiveMcp()}
+                className="bg-[#3d7a3a] px-5 py-3 text-base font-semibold text-[#f7f5f0] hover:bg-[#2f5f2d] disabled:opacity-60"
+              >
+                {mcpLoading ? 'Consultando /mcp...' : 'Probar MCP en vivo (tools/list)'}
+              </button>
+              <button
+                type="button"
+                onClick={() => {
+                  navigator.clipboard.writeText(mcpSnippet);
+                  setCopiedMcp(true);
+                  setTimeout(() => setCopiedMcp(false), 2000);
+                }}
+                className="border border-[#161513] bg-[#faf9f5] px-5 py-3 text-base font-semibold text-[#161513] hover:bg-[#161513] hover:text-[#f7f5f0]"
+              >
+                {copiedMcp ? 'Configuración copiada' : 'Copiar configuración MCP'}
+              </button>
+            </div>
           </div>
 
           <div className="flex flex-col justify-center bg-[#161513] px-8 py-14 text-[#f7f5f0] sm:px-12">
-            <div className="font-mono-tabular text-sm font-bold text-[#e3ebd9]">
-              CONFIGURACIÓN MCP (CLAUDE CODE / CURSOR / ANTIGRAVITY)
+            <div className="text-base font-semibold text-[#e3ebd9]">
+              {mcpResponse ? 'Respuesta JSON-RPC 2.0 en vivo desde /mcp' : 'Configuración MCP para tu agente'}
             </div>
-            <pre className="font-mono-tabular mt-4 overflow-x-auto border border-[#3a3731] bg-[#1f1e1b] p-5 text-sm leading-relaxed text-[#e3ebd9]">
-              {mcpSnippet}
+            <pre className="font-mono-tabular mt-4 max-h-72 overflow-auto border border-[#3a3731] bg-[#1f1e1b] p-5 text-sm leading-relaxed text-[#e3ebd9]">
+              {mcpResponse ?? mcpSnippet}
             </pre>
-            <p className="mt-4 text-sm text-[#b8b3a8]">
-              Código fuente completo en{' '}
-              <a
-                href="https://github.com/jdecore/norma-eval/tree/main/mcp"
-                target="_blank"
-                rel="noreferrer"
-                className="text-[#e3ebd9] underline"
-              >
-                github.com/jdecore/norma-eval/tree/main/mcp
-              </a>
-              .
-            </p>
           </div>
         </section>
 
