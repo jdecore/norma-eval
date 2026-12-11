@@ -63,6 +63,30 @@ const REAL_API_MODELS: ModelPricing[] = [
   },
 ];
 
+const LOCAL_STACK_TABLE = [
+  {
+    task: 'Clasificar archivos y filtrar chunks RAG',
+    model: 'vllm-sr/vela3.1-fast (380M) o MNN-Pocket-0.3B-Dec (173 MB)',
+    hardware: 'CPU estándar (4 vCPU, 2 GB RAM · sin GPU)',
+    impact: 'Evita enviar 43% de tokens irrelevantes a Google Cloud',
+    url: 'https://huggingface.co/taobao-mnn/MNN-Pocket-0.3B',
+  },
+  {
+    task: 'Enrutar dominio (DOM vs. DGA vs. Conflicto)',
+    model: 'fastino/GLiDE-0.4B (395M)',
+    hardware: 'GPU chica (<2 GB VRAM, ej. L4/T4) o CPU',
+    impact: 'Reduce de 50 tools planas a 10 tools del dominio activo',
+    url: 'https://huggingface.co/fastino/GLiDE-0.4B',
+  },
+  {
+    task: 'Conflictos legales complejos (PRC vs. OGUC)',
+    model: 'Gemini 4 Neon / Hydrogen (Google Cloud)',
+    hardware: 'API Vertex AI (solo 20–40% de los casos)',
+    impact: 'Solo pagas LLM grande cuando hay ambigüedad real',
+    url: 'https://aistudio.google.com/docs/models/gemini-4-neon',
+  },
+];
+
 function Cite({ href, label }: { href: string; label: string }) {
   return (
     <a
@@ -178,18 +202,25 @@ export default function App() {
     };
   }, [municipalities, dossiersPerMuni, selectedModel, localFilterPct]);
 
+  const mcpSnippet = `{
+  "mcpServers": {
+    "norma-eval-bcn": {
+      "command": "python",
+      "args": ["mcp/server.py"]
+    }
+  }
+}`;
+
   const agentMarkdown = useMemo(
-    () => `# NormaEval v2 — Agent View
+    () => `# NormaEval — Agent View
 
 - **API BCN LeyChile:** ${bcnStatus === 'vivo' ? `${liveArticles.length} artículos oficiales en vivo (OGUC 8201 / Código de Aguas 5605)` : 'esperando Render'}
-- **Motor activo:** ${engineMode === 'fastapi' ? 'FastAPI Python en Render + BCN Live' : 'Fallback local'}
 - **Consulta activa:** ${query}
-- **Router jerárquico:** ${result.domain} (${result.tools_before} -> ${result.tools_after} tools) · Ruta: ${result.route} · Veredicto: ${result.verdict} (${Math.round(result.confidence * 100)}%)
-- **Estado estructurado para subagentes:** ${JSON.stringify(result.subagent_state)}
-- **Compresión de contexto:** ${result.raw_tokens_est} -> ${result.compressed_tokens_est} tokens JSON
-- **Simulador (${municipalities} municipios, ${selectedModel.name}, ${localFilterPct}% ahorro):** $${sim.monthlySavingsClp.toLocaleString('es-CL')} CLP/mes.
+- **Sin router (100% Google Cloud):** $${sim.costPerQueryClp} CLP · 50 tools · ${result.raw_tokens_est} tokens
+- **Con router local:** ${result.saved_llm_call ? '$0 CLP (resuelto local)' : `$${sim.costPerQueryClp} CLP (escalado por conflicto)`} · ${result.tools_after} tools · ${result.compressed_tokens_est} tokens JSON
+- **MCP real incluido en repo:** \`mcp/server.py\` (tools: \`consultar_norma_bcn\`, \`enrutar_consulta\`, \`estimar_ahorro_gcp\`)
 `,
-    [bcnStatus, liveArticles.length, engineMode, query, result, municipalities, selectedModel, localFilterPct, sim]
+    [bcnStatus, liveArticles.length, query, sim.costPerQueryClp, result]
   );
 
   if (viewMode === 'agent') {
@@ -198,9 +229,9 @@ export default function App() {
         <div className="mx-auto max-w-4xl border border-[#3a3731] bg-[#1f1e1b] p-8">
           <div className="flex flex-wrap items-center justify-between gap-4 border-b border-[#3a3731] pb-6">
             <div>
-              <h1 className="text-2xl font-bold text-[#f7f5f0]">NormaEval v2 — Agent View</h1>
+              <h1 className="text-2xl font-bold text-[#f7f5f0]">NormaEval — Agent View</h1>
               <p className="mt-1 text-base text-[#b8b3a8]">
-                Estado estructurado real del router jerárquico (50 → 10 tools) y compresión de subagentes.
+                Comparativa Google Cloud vs. Router Local + servidor MCP real.
               </p>
             </div>
             <button
@@ -251,73 +282,61 @@ export default function App() {
             <span className="text-xl font-bold tracking-tight text-[#161513]">NormaEval</span>
           </div>
           <nav className="hidden gap-6 text-base font-medium text-[#6b6862] sm:flex">
-            <a href="#inicio" className="hover:text-[#161513]">Inicio</a>
-            <a href="#nudo" className="hover:text-[#161513]">Router 50→10</a>
+            <a href="#inicio" className="hover:text-[#161513]">Problema</a>
+            <a href="#nudo" className="hover:text-[#161513]">Demo en vivo</a>
+            <a href="#hardware" className="hover:text-[#161513]">Hardware</a>
             <a href="#desenlace" className="hover:text-[#161513]">Ahorro CLP</a>
-            <a href="#conclusion" className="hover:text-[#161513]">Fuentes</a>
+            <a href="#mcp" className="hover:text-[#161513]">MCP</a>
           </nav>
         </div>
       </header>
 
       <main className="mx-auto flex max-w-[1440px] flex-col gap-3 p-3">
         {/* HERO */}
-        <section className="flex min-h-[380px] flex-col items-center justify-center bg-[#3d7a3a] px-6 py-20 text-center text-[#f7f5f0]">
+        <section className="flex min-h-[360px] flex-col items-center justify-center bg-[#3d7a3a] px-6 py-20 text-center text-[#f7f5f0]">
           <h1 className="font-heavy-native mx-auto max-w-4xl break-words text-4xl text-[#f7f5f0] sm:text-6xl lg:text-7xl">
-            De 50 tools planas a 10 por dominio: menos tokens y cero falsos positivos.
+            Bajar la factura de Google Cloud usando modelos locales pequeños.
           </h1>
           <p className="mx-auto mt-6 max-w-2xl text-xl leading-relaxed text-[#e3ebd9]">
-            Router jerárquico en Python/FastAPI conectado en vivo a BCN LeyChile (OGUC + Código de Aguas DGA) con
-            estado JSON estructurado para subagentes.
+            Un router local filtra consultas de DOM y DGA (BCN LeyChile en vivo) antes de pagar Gemini en la nube.
           </p>
         </section>
 
-        {/* ACTO 1: INICIO — LOS 2 CUELLOS DE BOTELLA REALES DE BIPBOP / REVI */}
+        {/* ACTO 1: INICIO — PROBLEMA REAL DE COSTO EN GOOGLE CLOUD */}
         <section id="inicio" className="grid grid-cols-1 gap-3 lg:grid-cols-2">
           <div className="flex flex-col justify-center bg-[#f7f5f0] px-8 py-14 sm:px-12">
             <h2 className="font-heavy-native text-4xl text-[#161513] sm:text-5xl">
-              Inicio: Jev ya bajó 38% el costo, pero dos problemas siguen abiertos.
+              Inicio: escalar en Google Cloud de 23 a 100 municipios multiplica el gasto.
             </h2>
             <p className="mt-5 text-lg leading-relaxed text-[#6b6862]">
-              Revi ya opera en <strong>23 municipalidades</strong> rumbo a <strong>100 a fines de 2027</strong>
-              <Cite href="https://app.ia-revi.cl/" label="ia-revi.cl" /> y en la <strong>DGA (Celeste)</strong> para
-              derechos de agua. Con Jev lograron bajar <strong>38% el costo</strong> filtrando chunks RAG, pero en su
-              propio blog documentaron dos fallos reales
-              <Cite href="https://bipbop.cl/blog/jevi-jev-bajo-el-38-del-costo-en-revi" label="BipBop Blog" />: elegir
-              entre <strong>~50 herramientas</strong> acertó solo <strong>4/10</strong>, y podar el historial de
-              subagentes <strong>subió el costo 7%</strong> y bajó la precisión (21/45 vs. 24/45).
+              Revi opera en <strong>23 municipalidades</strong> rumbo a <strong>100 a fines de 2027</strong>
+              <Cite href="https://app.ia-revi.cl/" label="ia-revi.cl" /> y en la <strong>DGA (Celeste)</strong>. En su
+              propio blog mostraron que el costo real está en los tokens de entrada (4.3M input vs. 45k output) y que
+              Jev bajó <strong>38%</strong> el gasto, pero falló eligiendo entre ~50 tools (4/10) y podando historial
+              de subagentes
+              <Cite href="https://bipbop.cl/blog/jevi-jev-bajo-el-38-del-costo-en-revi" label="BipBop Blog" />.
             </p>
           </div>
 
           <div className="flex flex-col justify-center bg-[#ede9e0] px-8 py-14 sm:px-12">
             <h3 className="text-3xl font-bold tracking-tight text-[#161513]">
-              Nuestra solución (inspirada en vLLM Semantic Router)
+              La regla simple: lo repetitivo corre local, lo ambiguo sube a Google Cloud.
             </h3>
-            <ul className="mt-5 space-y-3 text-base leading-relaxed text-[#161513]">
-              <li>
-                <strong>1. Routing jerárquico en 2 etapas (50 → 10 tools):</strong> en vez de elegir entre 50 tools
-                planas, el router selecciona 1 de 4 familias (<em>DOM/OGUC</em>, <em>DGA/Celeste Aguas</em>,{' '}
-                <em>Conflicto Normativo</em> o <em>Fuera de Dominio</em>) con abstención estricta.
-              </li>
-              <li>
-                <strong>2. Estado JSON estructurado para subagentes:</strong> en vez de podar texto crudo (donde se
-                pierden hallazgos), cada paso entrega un JSON tipado (<strong>~3.850 → 145 tokens</strong>) con norma
-                BCN verificada.
-              </li>
-            </ul>
+            <p className="mt-4 text-lg leading-relaxed text-[#161513]">
+              En vez de mandar cada consulta y 50 herramientas a Vertex AI / Gemini, un router pequeño (&le;400M) decide
+              en milisegundos si la consulta se resuelve en CPU local a <strong>$0 por llamada</strong> o si realmente
+              amerita pagar un LLM en la nube.
+            </p>
           </div>
         </section>
 
-        {/* ACTO 2: NUDO — MVP FUNCIONAL EN VIVO */}
+        {/* ACTO 2: NUDO — DEMO LÓGICO LADO A LADO (100% GOOGLE CLOUD vs ROUTER LOCAL) */}
         <section id="nudo" className="grid grid-cols-1 gap-3 lg:grid-cols-12">
           <div className="flex flex-col justify-between bg-[#faf9f5] px-8 py-12 lg:col-span-5 sm:px-10">
             <div>
               <h2 className="font-heavy-native text-4xl text-[#161513]">
-                Nudo: prueba el router 50→10 y el estado JSON en vivo.
+                Nudo: compara 100% Google Cloud vs. Router Local en vivo.
               </h2>
-              <p className="mt-3 text-base text-[#6b6862]">
-                Prueba consultas de <strong>DOM</strong>, <strong>DGA/Celeste (Código de Aguas)</strong> o temas{' '}
-                <strong>fuera de dominio</strong> (como minería) para comprobar que no hay falsos positivos.
-              </p>
 
               <div className="mt-5 flex flex-col gap-2">
                 {PRESET_CASES.map((c) => {
@@ -347,11 +366,11 @@ export default function App() {
 
               <div className="mt-5">
                 <label htmlFor="norma-query" className="block text-base font-semibold text-[#161513]">
-                  Escribe cualquier consulta (DOM, DGA o fuera de dominio)
+                  O escribe tu propia consulta (DOM, DGA o fuera de dominio)
                 </label>
                 <textarea
                   id="norma-query"
-                  rows={3}
+                  rows={2}
                   value={query}
                   onChange={(e) => setQuery(e.target.value)}
                   className="mt-2 w-full border border-[#ddd7c8] bg-[#ffffff] p-3 text-base text-[#161513] focus:border-[#3d7a3a] focus:outline-none"
@@ -362,30 +381,21 @@ export default function App() {
                   onClick={() => void runEvaluation(query)}
                   className="mt-3 w-full bg-[#161513] px-5 py-3 text-base font-semibold text-[#f7f5f0] hover:bg-[#3d7a3a] disabled:opacity-60"
                 >
-                  {loading ? 'Evaluando en FastAPI...' : 'Evaluar consulta en vivo'}
+                  {loading ? 'Consultando FastAPI + BCN...' : 'Comparar en vivo ahora'}
                 </button>
               </div>
             </div>
 
-            <div className="mt-6 space-y-1 border-t border-[#ddd7c8] pt-4 text-sm text-[#6b6862]">
-              <div>
-                API BCN LeyChile:{' '}
-                <strong className="text-[#161513]">
-                  {bcnStatus === 'vivo'
-                    ? `${liveArticles.length} artículos reales cargados (OGUC + Código de Aguas)`
-                    : bcnStatus === 'cargando'
-                      ? 'Conectando a BCN vía Render...'
-                      : 'Render despertando (pulsa Evaluar)'}
-                </strong>
-              </div>
-              <div>
-                Motor activo:{' '}
-                <strong className="text-[#161513]">
-                  {engineMode === 'fastapi'
-                    ? 'FastAPI Python en Render + BCN LeyChile'
-                    : 'Fallback local (misma lógica)'}
-                </strong>
-              </div>
+            <div className="mt-6 border-t border-[#ddd7c8] pt-4 text-sm text-[#6b6862]">
+              BCN LeyChile:{' '}
+              <strong className="text-[#161513]">
+                {bcnStatus === 'vivo'
+                  ? `${liveArticles.length} artículos oficiales en vivo`
+                  : bcnStatus === 'cargando'
+                    ? 'Conectando a Render...'
+                    : 'Render despertando'}
+              </strong>{' '}
+              · Motor: <strong className="text-[#161513]">{engineMode === 'fastapi' ? 'FastAPI Render' : 'Local'}</strong>
             </div>
           </div>
 
@@ -394,52 +404,43 @@ export default function App() {
             className="flex flex-col justify-between bg-[#f7f5f0] px-8 py-12 lg:col-span-7 sm:px-10"
           >
             <div>
-              <div className="flex flex-wrap items-center justify-between gap-3 border-b border-[#ddd7c8] pb-5">
-                <div>
-                  <div className="font-mono-tabular text-sm text-[#6b6862]">
-                    {result.model_id} · {result.latency_ms} ms · Tools: {result.tools_before} → {result.tools_after}
+              {/* COMPARACIÓN DIRECTA: SIN ROUTER vs CON ROUTER */}
+              <div className="grid grid-cols-1 gap-3 sm:grid-cols-2">
+                <div className="border border-[#ddd7c8] bg-[#faf9f5] p-5">
+                  <div className="font-mono-tabular text-xs font-bold text-[#b54836]">
+                    SIN ROUTER · 100% GOOGLE CLOUD
                   </div>
-                  <h3 className="mt-1 text-2xl font-bold text-[#161513]">
-                    Dominio: {result.domain} · {result.route.replaceAll('_', ' ')}
-                  </h3>
+                  <div className="font-mono-tabular mt-2 text-3xl font-bold text-[#161513]">
+                    ${sim.costPerQueryClp} CLP
+                  </div>
+                  <p className="mt-2 text-sm text-[#6b6862]">
+                    Envía <strong>50 tools</strong> y <strong>{result.raw_tokens_est} tokens</strong> directo a{' '}
+                    {selectedModel.name}.
+                  </p>
                 </div>
-                <span
-                  className={`font-mono-tabular px-4 py-1.5 text-sm font-bold ${
-                    result.verdict === 'PASS'
-                      ? 'bg-[#e3ebd9] text-[#2f5f2d]'
-                      : result.verdict === 'OUT_OF_SCOPE'
-                        ? 'bg-[#f2dcd4] text-[#b54836]'
-                        : 'bg-[#ede9e0] text-[#161513]'
-                  }`}
-                >
-                  {result.verdict} · {Math.round(result.confidence * 100)}%
-                </span>
+
+                <div className="border-2 border-[#3d7a3a] bg-[#e3ebd9] p-5">
+                  <div className="font-mono-tabular text-xs font-bold text-[#2f5f2d]">
+                    CON ROUTER LOCAL · {result.domain}
+                  </div>
+                  <div className="font-mono-tabular mt-2 text-3xl font-bold text-[#161513]">
+                    {result.saved_llm_call ? '$0 CLP' : `$${sim.costPerQueryClp} CLP`}
+                  </div>
+                  <p className="mt-2 text-sm text-[#161513]">
+                    {result.saved_llm_call
+                      ? `Resuelto local (${result.tools_after} tools, ${result.compressed_tokens_est} tokens JSON) en ${result.latency_ms} ms.`
+                      : `Conflicto real: escala a ${selectedModel.name} solo con ${result.tools_after} tools.`}
+                  </p>
+                </div>
               </div>
 
               <p className="mt-4 text-base leading-relaxed text-[#161513]">{result.explanation}</p>
 
-              {/* PANEL 1: ROUTING JERÁRQUICO 50 -> 10 TOOLS */}
+              {/* TEXTO OFICIAL BCN LEYCHILE */}
               <div className="mt-5 border border-[#ddd7c8] bg-[#faf9f5] p-5">
-                <div className="font-mono-tabular text-sm font-bold text-[#3d7a3a]">
-                  TOOLS ACTIVAS ({result.tools_after} DE {result.tools_before} · -{Math.round((1 - result.tools_after / result.tools_before) * 100)}% RUIDO)
-                </div>
-                <div className="mt-3 flex flex-wrap gap-2">
-                  {result.active_tools.map((tool) => (
-                    <span
-                      key={tool}
-                      className="font-mono-tabular border border-[#ddd7c8] bg-[#f7f5f0] px-2.5 py-1 text-xs font-medium text-[#161513]"
-                    >
-                      {tool}
-                    </span>
-                  ))}
-                </div>
-              </div>
-
-              {/* PANEL 2: TEXTO OFICIAL BCN LEYCHILE */}
-              <div className="mt-4 border border-[#ddd7c8] bg-[#faf9f5] p-5">
                 <div className="flex flex-wrap items-center justify-between gap-2">
                   <span className="font-mono-tabular text-sm font-bold text-[#3d7a3a]">
-                    TEXTO OFICIAL BCN LEYCHILE
+                    RESPALDO OFICIAL BCN LEYCHILE
                   </span>
                   {result.citation && (
                     <a
@@ -471,34 +472,57 @@ export default function App() {
                   </p>
                 )}
               </div>
-
-              {/* PANEL 3: ESTADO JSON ESTRUCTURADO PARA SUBAGENTES */}
-              <div className="mt-4 border border-[#ddd7c8] bg-[#161513] p-5 text-[#e3ebd9]">
-                <div className="flex flex-wrap items-center justify-between gap-2">
-                  <span className="font-mono-tabular text-sm font-bold text-[#e3ebd9]">
-                    ESTADO JSON PARA SUBAGENTES (SIN PODA DE TEXTO CRUDO)
-                  </span>
-                  <span className="font-mono-tabular text-xs text-[#b8b3a8]">
-                    {result.raw_tokens_est} → {result.compressed_tokens_est} tokens
-                  </span>
-                </div>
-                <pre className="font-mono-tabular mt-2 overflow-x-auto text-xs leading-relaxed text-[#f7f5f0]">
-                  {JSON.stringify(result.subagent_state, null, 2)}
-                </pre>
-              </div>
             </div>
+          </div>
+        </section>
+
+        {/* HARDWARE, MODELOS LOCALES Y TAREAS */}
+        <section id="hardware" className="bg-[#faf9f5] px-8 py-14 sm:px-12">
+          <h2 className="font-heavy-native text-3xl text-[#161513] sm:text-4xl">
+            Qué modelos locales usar, en qué hardware y para qué tarea.
+          </h2>
+          <div className="mt-6 overflow-x-auto">
+            <table className="w-full border-collapse text-left text-base">
+              <thead>
+                <tr className="border-b-2 border-[#161513] text-sm font-bold text-[#161513]">
+                  <th className="py-3 pr-4">Tarea en Revi / Celeste</th>
+                  <th className="py-3 pr-4">Modelo recomendado</th>
+                  <th className="py-3 pr-4">Hardware mínimo</th>
+                  <th className="py-3">Impacto en Google Cloud</th>
+                </tr>
+              </thead>
+              <tbody className="divide-y divide-[#ddd7c8]">
+                {LOCAL_STACK_TABLE.map((row) => (
+                  <tr key={row.task}>
+                    <td className="py-4 pr-4 font-semibold text-[#161513]">{row.task}</td>
+                    <td className="py-4 pr-4">
+                      <a
+                        href={row.url}
+                        target="_blank"
+                        rel="noreferrer"
+                        className="font-mono-tabular text-sm font-semibold text-[#3d7a3a] underline"
+                      >
+                        {row.model}
+                      </a>
+                    </td>
+                    <td className="py-4 pr-4 text-[#6b6862]">{row.hardware}</td>
+                    <td className="py-4 text-[#161513]">{row.impact}</td>
+                  </tr>
+                ))}
+              </tbody>
+            </table>
           </div>
         </section>
 
         {/* ACTO 3: DESENLACE — SIMULADOR EN PESOS CHILENOS (CLP) */}
         <section id="desenlace" className="grid grid-cols-1 gap-3 lg:grid-cols-2">
-          <div className="bg-[#faf9f5] px-8 py-14 sm:px-12">
+          <div className="bg-[#f7f5f0] px-8 py-14 sm:px-12">
             <h2 className="font-heavy-native text-4xl text-[#161513]">
-              Desenlace: impacto en pesos chilenos (23 → 100 municipios).
+              Desenlace: cuánto dinero se ahorra en pesos chilenos (CLP).
             </h2>
             <p className="mt-4 text-base leading-relaxed text-[#6b6862]">
-              Cálculo con <strong>tarifas oficiales de API (dic 2026)</strong> sobre {QUERIES_PER_DOSSIER} consultas
-              por expediente (4.000 tokens de entrada + 800 de salida, 1 USD = {CLP_PER_USD} CLP):
+              Tarifas oficiales de API (dic 2026) sobre {QUERIES_PER_DOSSIER} consultas/expediente (4.000 tokens in +
+              800 out, 1 USD = {CLP_PER_USD} CLP):
             </p>
 
             <div className="mt-4 grid grid-cols-2 gap-2 sm:grid-cols-3">
@@ -513,7 +537,7 @@ export default function App() {
                     className={`border px-3 py-2 text-left text-sm transition ${
                       active
                         ? 'border-[#3d7a3a] bg-[#e3ebd9] font-bold text-[#161513]'
-                        : 'border-[#ddd7c8] bg-[#f7f5f0] text-[#161513] hover:border-[#3d7a3a]'
+                        : 'border-[#ddd7c8] bg-[#faf9f5] text-[#161513] hover:border-[#3d7a3a]'
                     }`}
                   >
                     <div>{m.name}</div>
@@ -539,7 +563,7 @@ export default function App() {
                   className={`border px-3 py-1.5 text-sm font-semibold ${
                     localFilterPct === b.pct
                       ? 'border-[#3d7a3a] bg-[#e3ebd9] text-[#161513]'
-                      : 'border-[#ddd7c8] bg-[#f7f5f0] text-[#161513] hover:border-[#3d7a3a]'
+                      : 'border-[#ddd7c8] bg-[#faf9f5] text-[#161513] hover:border-[#3d7a3a]'
                   }`}
                 >
                   {b.label}
@@ -587,7 +611,7 @@ export default function App() {
 
               <div>
                 <div className="flex justify-between text-base font-semibold">
-                  <label htmlFor="filter-range">% de ahorro por routing + estado JSON</label>
+                  <label htmlFor="filter-range">% resuelto por modelos locales</label>
                   <span className="font-mono-tabular text-[#3d7a3a]">{localFilterPct}%</span>
                 </div>
                 <input
@@ -602,8 +626,7 @@ export default function App() {
               </div>
 
               <div className="border-t border-[#ddd7c8] pt-3 text-sm text-[#6b6862]">
-                Tarifa activa: <strong className="text-[#161513]">{selectedModel.name}</strong> ($
-                {selectedModel.inputPerMTok} in / ${selectedModel.outputPerMTok} out por 1M tokens →{' '}
+                Tarifa activa: <strong className="text-[#161513]">{selectedModel.name}</strong> (
                 <strong className="font-mono-tabular text-[#161513]">${sim.costPerQueryClp} CLP/consulta</strong>)
                 <Cite href={selectedModel.url} label="Pricing oficial" />
               </div>
@@ -621,77 +644,66 @@ export default function App() {
 
             <div className="mt-8 grid grid-cols-2 gap-4 border-t border-[#3a3731] pt-6">
               <div>
-                <div className="text-sm text-[#b8b3a8]">Gasto mensual sin switch</div>
+                <div className="text-sm text-[#b8b3a8]">100% Google Cloud / LLM</div>
                 <div className="font-mono-tabular mt-1 text-2xl font-bold text-[#f2dcd4]">
                   ${sim.baselineClp.toLocaleString('es-CL')} CLP
                 </div>
               </div>
               <div>
-                <div className="text-sm text-[#b8b3a8]">Gasto mensual con switch</div>
+                <div className="text-sm text-[#b8b3a8]">Con Router Local</div>
                 <div className="font-mono-tabular mt-1 text-2xl font-bold text-[#e3ebd9]">
                   ${sim.optimizedClp.toLocaleString('es-CL')} CLP
                 </div>
               </div>
             </div>
-
-            <p className="mt-6 text-base text-[#b8b3a8]">
-              Consultas totales/mes:{' '}
-              <strong className="font-mono-tabular text-[#f7f5f0]">{sim.totalQueries.toLocaleString('es-CL')}</strong> ·
-              Resueltas sin LLM:{' '}
-              <strong className="font-mono-tabular text-[#e3ebd9]">{sim.localResolved.toLocaleString('es-CL')}</strong>.
-            </p>
           </div>
         </section>
 
-        {/* ACTO 4: CONCLUSIÓN Y FUENTES APA 7 */}
-        <section id="conclusion" className="grid grid-cols-1 gap-3 lg:grid-cols-2">
-          <div className="bg-[#f7f5f0] px-8 py-14 sm:px-12">
+        {/* ACTO 4: SERVIDOR MCP REAL PARA AGENTES */}
+        <section id="mcp" className="grid grid-cols-1 gap-3 lg:grid-cols-2">
+          <div className="bg-[#ede9e0] px-8 py-14 sm:px-12">
             <h2 className="font-heavy-native text-4xl text-[#161513]">
-              Conclusión: rigor científico aplicado a software, aguas y normativa.
+              Conecta el servidor MCP real a tu agente.
             </h2>
-            <p className="mt-5 text-lg leading-relaxed text-[#6b6862]">
-              Vengo de Bioquímica y Maestría en Biología Computacional (Universidad de los Andes). Entiendo tanto la
-              evaluación cuantitativa de sistemas complejos (como los estudios hidrológicos de la DGA en Celeste) como la
-              ingeniería práctica en Python y TypeScript para reducir tokens sin perder precisión.
+            <p className="mt-4 text-lg leading-relaxed text-[#161513]">
+              El repositorio incluye <code className="font-mono-tabular font-bold">mcp/server.py</code> (FastMCP en
+              Python) con 3 herramientas reales para Claude Code, Cursor o Antigravity:
             </p>
-          </div>
-
-          <div className="flex flex-col justify-center bg-[#ede9e0] px-8 py-14 sm:px-12">
-            <h3 className="font-mono-tabular text-base font-bold text-[#3d7a3a]">
-              FUENTES VERIFICADAS (APA 7 · CLICABLES)
-            </h3>
-            <ul className="mt-4 space-y-2.5 text-sm leading-relaxed text-[#161513]">
+            <ul className="mt-4 space-y-2 text-base text-[#161513]">
               <li>
-                <a href="https://app.ia-revi.cl/" target="_blank" rel="noreferrer" className="underline decoration-[#3d7a3a]">
-                  Cámara Chilena de la Construcción [CChC]. (2026). <em>Revi — Camino a 100 municipios y módulo DGA Celeste</em>.
-                </a>
+                <code className="font-mono-tabular font-bold text-[#3d7a3a]">consultar_norma_bcn</code> — trae OGUC y
+                Código de Aguas en vivo desde BCN LeyChile.
               </li>
               <li>
-                <a href="https://bipbop.cl/blog/jevi-jev-bajo-el-38-del-costo-en-revi" target="_blank" rel="noreferrer" className="underline decoration-[#3d7a3a]">
-                  Salazar, E. (2026, 23 de octubre). <em>Jevi: Jev bajó el 38% del costo en Revi</em>. BipBop.cl.
-                </a>
+                <code className="font-mono-tabular font-bold text-[#3d7a3a]">enrutar_consulta</code> — devuelve el
+                dominio, las 10 tools activas y el JSON para subagentes.
               </li>
               <li>
-                <a href="https://www.bcn.cl/leychile/navegar?idNorma=8201" target="_blank" rel="noreferrer" className="underline decoration-[#3d7a3a]">
-                  MINVU. (1992). <em>Decreto 47: Ordenanza General de Urbanismo y Construcciones (OGUC)</em>. BCN LeyChile.
-                </a>
-              </li>
-              <li>
-                <a href="https://www.bcn.cl/leychile/navegar?idNorma=5605" target="_blank" rel="noreferrer" className="underline decoration-[#3d7a3a]">
-                  MOP. (1981). <em>DFL 1122: Código de Aguas</em>. BCN LeyChile.
-                </a>
-              </li>
-              <li>
-                <a href="https://vllm-sr.ai/docs/intro/" target="_blank" rel="noreferrer" className="underline decoration-[#3d7a3a]">
-                  vLLM Project. (2026). <em>vLLM Semantic Router — Architecture &amp; System One</em>.
-                </a>
-              </li>
-              <li>
-                <a href="https://www.lmsys.org/blog/2024-07-01-routellm/" target="_blank" rel="noreferrer" className="underline decoration-[#3d7a3a]">
-                  LMSYS Org. (2024). <em>RouteLLM: Serving and Evaluating LLM Routers</em>.
-                </a>
+                <code className="font-mono-tabular font-bold text-[#3d7a3a]">estimar_ahorro_gcp</code> — calcula el
+                ahorro en CLP por municipio y modelo.
               </li>
             </ul>
+          </div>
+
+          <div className="flex flex-col justify-center bg-[#161513] px-8 py-14 text-[#f7f5f0] sm:px-12">
+            <div className="font-mono-tabular text-sm font-bold text-[#e3ebd9]">
+              CONFIGURACIÓN MCP (CLAUDE CODE / CURSOR / ANTIGRAVITY)
+            </div>
+            <pre className="font-mono-tabular mt-4 overflow-x-auto border border-[#3a3731] bg-[#1f1e1b] p-5 text-sm leading-relaxed text-[#e3ebd9]">
+              {mcpSnippet}
+            </pre>
+            <p className="mt-4 text-sm text-[#b8b3a8]">
+              Código fuente completo en{' '}
+              <a
+                href="https://github.com/jdecore/norma-eval/tree/main/mcp"
+                target="_blank"
+                rel="noreferrer"
+                className="text-[#e3ebd9] underline"
+              >
+                github.com/jdecore/norma-eval/tree/main/mcp
+              </a>
+              .
+            </p>
           </div>
         </section>
 
@@ -699,9 +711,9 @@ export default function App() {
         <footer className="bg-[#161513] px-8 pt-10 pb-24 text-[#f7f5f0] sm:px-12 sm:pb-20">
           <div className="mx-auto flex max-w-6xl flex-wrap items-center justify-between gap-6">
             <div>
-              <div className="text-lg font-bold">NormaEval v2 · MVP técnico independiente · Juan Enriquez Ramos</div>
+              <div className="text-lg font-bold">NormaEval · Juan Enriquez Ramos</div>
               <p className="mt-1 text-base text-[#b8b3a8]">
-                Python + FastAPI (Render) · TypeScript + React (Cloudflare) · BCN LeyChile en vivo.
+                Bioquímica · Biología Computacional (Uniandes) · Python, TypeScript, FastAPI y MCP.
               </p>
             </div>
             <div className="flex flex-wrap gap-4 text-base font-medium">
