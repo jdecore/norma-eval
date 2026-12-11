@@ -1,7 +1,9 @@
 import { useMemo, useState } from 'react';
 import { evaluateLocally, PRESET_CASES, type EvaluationResult } from './engine';
 
-const API_BASE = (import.meta.env.VITE_API_URL as string | undefined)?.replace(/\/$/, '') ?? '';
+const API_BASE = (
+  (import.meta.env.VITE_API_URL as string | undefined) || 'https://norma-eval.onrender.com'
+).replace(/\/$/, '');
 const CLP_PER_USD = 940;
 
 function HighlightedPassage({ fullText, highlight }: { fullText: string; highlight: string }) {
