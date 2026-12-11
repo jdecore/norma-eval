@@ -183,6 +183,7 @@ export default function App() {
   const [mcpResponse, setMcpResponse] = useState<string | null>(null);
   const [mcpLoading, setMcpLoading] = useState(false);
   const [copiedMcp, setCopiedMcp] = useState(false);
+  const [mcpTab, setMcpTab] = useState<'claude' | 'chatgpt' | 'antigravity'>('claude');
 
   const [municipalities, setMunicipalities] = useState<number>(23);
   const [dossiersPerMuni, setDossiersPerMuni] = useState<number>(180);
@@ -884,56 +885,139 @@ claude mcp add --transport http norma-eval-bcn "${API_BASE}/mcp"
           </div>
         </section>
 
-        {/* ACTO 4: CIERRE — CÓMO INTEGRAR ESTA SOLUCIÓN A REVI / CELESTE HOY (MCP) */}
+        {/* ACTO 4: CIERRE — CONECTAR MCP EN 1 CLIC (CLAUDE / CHATGPT / ANTIGRAVITY) */}
         <section id="mcp" className="grid grid-cols-1 gap-3 lg:grid-cols-2">
           <div className="bg-[#ede9e0] px-8 py-14 sm:px-12">
             <h2 className="font-heavy-native text-4xl text-[#161513]">
-              Cierre: cómo conectar esta solución a tus agentes hoy (MCP).
+              Cierre: conecta NormaEval a tu agente en 1 clic (MCP).
             </h2>
             <p className="mt-4 text-base leading-relaxed text-[#161513]">
-              Para que este router local y las consultas en vivo a BCN LeyChile no queden solo en esta web, los expuse
-              como un <strong>servidor MCP</strong> en{' '}
-              <code className="font-mono-tabular font-bold">{API_BASE}/mcp</code>. Así cualquier agente (Claude Code,
-              Cursor o un subagente de Revi/Celeste) puede llamarlo directo sin reescribir su flujo.
+              Expuse este router y las consultas en vivo a BCN LeyChile como un servidor MCP abierto (sin login). Elige
+              tu cliente y conéctalo:
             </p>
-            <div className="mt-6 flex flex-wrap gap-3">
-              <button
-                type="button"
-                disabled={mcpLoading}
-                onClick={() => void handleTestLiveMcp('list')}
-                className="bg-[#3d7a3a] px-5 py-3 text-base font-semibold text-[#f7f5f0] hover:bg-[#2f5f2d] disabled:opacity-60"
-              >
-                {mcpLoading ? 'Consultando /mcp...' : 'Probar tools/list'}
-              </button>
+
+            <div className="mt-5 flex flex-wrap gap-2">
+              {(
+                [
+                  { id: 'claude', label: 'Claude' },
+                  { id: 'chatgpt', label: 'ChatGPT' },
+                  { id: 'antigravity', label: 'Antigravity / Cursor' },
+                ] as const
+              ).map((t) => (
+                <button
+                  key={t.id}
+                  type="button"
+                  aria-pressed={mcpTab === t.id}
+                  onClick={() => setMcpTab(t.id)}
+                  className={`border px-4 py-2 text-sm font-bold ${
+                    mcpTab === t.id
+                      ? 'border-[#3d7a3a] bg-[#3d7a3a] text-[#f7f5f0]'
+                      : 'border-[#161513]/30 bg-[#faf9f5] text-[#161513] hover:border-[#3d7a3a]'
+                  }`}
+                >
+                  {t.label}
+                </button>
+              ))}
+            </div>
+
+            {mcpTab === 'claude' && (
+              <div className="mt-5 space-y-3 border border-[#ddd7c8] bg-[#faf9f5] p-5 text-base text-[#161513]">
+                <div>
+                  <strong>1. Agrega el conector:</strong> abre el diálogo de Claude con el nombre y la URL listos
+                  (funciona en plan gratuito).
+                </div>
+                <a
+                  href={`https://claude.ai/customize/connectors?modal=add-custom-connector&connectorName=${encodeURIComponent('NormaEval | Router BCN LeyChile')}&connectorUrl=${encodeURIComponent(`${API_BASE}/mcp`)}`}
+                  target="_blank"
+                  rel="noreferrer"
+                  className="inline-block bg-[#3d7a3a] px-5 py-2.5 text-sm font-semibold text-[#f7f5f0] hover:bg-[#2f5f2d]"
+                >
+                  Abrir en Claude →
+                </a>
+                <div className="text-sm text-[#6b6862]">
+                  Plan B: en Claude abre <strong>+ › Conectores › Agregar conector personalizado</strong> y pega{' '}
+                  <code className="font-mono-tabular text-[#161513]">{API_BASE}/mcp</code>.
+                </div>
+              </div>
+            )}
+
+            {mcpTab === 'chatgpt' && (
+              <div className="mt-5 space-y-3 border border-[#ddd7c8] bg-[#faf9f5] p-5 text-base text-[#161513]">
+                <div>
+                  <strong>1. Abre chatgpt.com:</strong> arriba a la derecha haz clic en{' '}
+                  <strong>Agregar › Crear aplicación MCP</strong>.
+                </div>
+                <a
+                  href="https://chatgpt.com/plugins"
+                  target="_blank"
+                  rel="noreferrer"
+                  className="inline-block bg-[#161513] px-5 py-2.5 text-sm font-semibold text-[#f7f5f0] hover:bg-[#3d7a3a]"
+                >
+                  Abrir chatgpt.com →
+                </a>
+                <div className="text-sm text-[#6b6862]">
+                  Nombre: <strong className="text-[#161513]">NormaEval | Router BCN LeyChile</strong> · URL:{' '}
+                  <code className="font-mono-tabular text-[#161513]">{API_BASE}/mcp</code>
+                </div>
+              </div>
+            )}
+
+            {mcpTab === 'antigravity' && (
+              <div className="mt-5 space-y-3 border border-[#ddd7c8] bg-[#faf9f5] p-5 text-base text-[#161513]">
+                <div>
+                  <strong>En Antigravity IDE:</strong> abre{' '}
+                  <strong>… › MCP Servers › Manage MCP Servers › View raw config</strong> (
+                  <code className="font-mono-tabular text-sm">~/.gemini/config/mcp_config.json</code>) y pega el JSON de
+                  la derecha.
+                </div>
+                <button
+                  type="button"
+                  onClick={() => {
+                    navigator.clipboard.writeText(mcpSnippet);
+                    setCopiedMcp(true);
+                    setTimeout(() => setCopiedMcp(false), 2000);
+                  }}
+                  className="bg-[#3d7a3a] px-5 py-2.5 text-sm font-semibold text-[#f7f5f0] hover:bg-[#2f5f2d]"
+                >
+                  {copiedMcp ? 'Copiado' : 'Copiar configuración JSON / CLI'}
+                </button>
+              </div>
+            )}
+
+            <div className="mt-5 flex flex-wrap gap-3">
               <button
                 type="button"
                 disabled={mcpLoading}
                 onClick={() => void handleTestLiveMcp('call')}
-                className="bg-[#161513] px-5 py-3 text-base font-semibold text-[#f7f5f0] hover:bg-[#3d7a3a] disabled:opacity-60"
+                className="bg-[#161513] px-5 py-3 text-sm font-semibold text-[#f7f5f0] hover:bg-[#3d7a3a] disabled:opacity-60"
               >
-                Probar Router vía MCP (clasificar_expediente)
+                {mcpLoading ? 'Consultando /mcp...' : 'Probar Router vía MCP en vivo'}
               </button>
               <button
                 type="button"
-                onClick={() => {
-                  navigator.clipboard.writeText(mcpSnippet);
-                  setCopiedMcp(true);
-                  setTimeout(() => setCopiedMcp(false), 2000);
-                }}
-                className="border border-[#161513] bg-[#faf9f5] px-5 py-3 text-base font-semibold text-[#161513] hover:bg-[#161513] hover:text-[#f7f5f0]"
+                disabled={mcpLoading}
+                onClick={() => void handleTestLiveMcp('list')}
+                className="border border-[#161513] bg-[#faf9f5] px-5 py-3 text-sm font-semibold text-[#161513] hover:bg-[#161513] hover:text-[#f7f5f0]"
               >
-                {copiedMcp ? 'Copiado' : 'Copiar comando MCP'}
+                Ver tools/list
               </button>
             </div>
           </div>
 
-          <div className="flex flex-col justify-center bg-[#161513] px-8 py-14 text-[#f7f5f0] sm:px-12">
-            <div className="text-base font-semibold text-[#e3ebd9]">
-              {mcpResponse ? 'Respuesta JSON-RPC 2.0 en vivo desde /mcp' : 'Configuración MCP para tu agente'}
+          <div className="flex flex-col justify-between bg-[#161513] px-8 py-14 text-[#f7f5f0] sm:px-12">
+            <div>
+              <div className="text-base font-semibold text-[#e3ebd9]">
+                {mcpResponse ? 'Respuesta JSON-RPC 2.0 en vivo desde /mcp' : 'Configuración y prompt de prueba'}
+              </div>
+              <pre className="font-mono-tabular mt-4 max-h-64 overflow-auto border border-[#3a3731] bg-[#1f1e1b] p-5 text-sm leading-relaxed text-[#e3ebd9]">
+                {mcpResponse ?? mcpSnippet}
+              </pre>
             </div>
-            <pre className="font-mono-tabular mt-4 max-h-72 overflow-auto border border-[#3a3731] bg-[#1f1e1b] p-5 text-sm leading-relaxed text-[#e3ebd9]">
-              {mcpResponse ?? mcpSnippet}
-            </pre>
+            <div className="mt-5 border-t border-[#3a3731] pt-4 text-sm text-[#b8b3a8]">
+              <strong className="text-[#f7f5f0]">Prueba este prompt en Claude / ChatGPT / Antigravity:</strong>{' '}
+              “Usa NormaEval para clasificar un expediente de traslado de aguas DGA (Art. 163) y dime qué norma oficial
+              de BCN LeyChile aplica.”
+            </div>
           </div>
         </section>
 
