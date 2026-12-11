@@ -1,10 +1,28 @@
-import { useMemo, useState } from 'react';
-import { evaluateLocally, PRESET_CASES, type EvaluationResult } from './engine';
+import { useEffect, useMemo, useState } from 'react';
+import { evaluateLocally, PRESET_CASES, type EvaluationResult, type NormativeCitation } from './engine';
+import {
+  BROWSER_MODEL_ID,
+  evaluateWithBrowserNeuralModel,
+  isBrowserModelReady,
+  loadBrowserNeuralModel,
+} from './localModel';
 
 const API_BASE = (
   (import.meta.env.VITE_API_URL as string | undefined) || 'https://norma-eval.onrender.com'
 ).replace(/\/$/, '');
-const CLP_PER_USD = 940;
+
+function Cite({ href, label }: { href: string; label: string }) {
+  return (
+    <a
+      href={href}
+      target="_blank"
+      rel="noreferrer"
+      className="font-mono-tabular ml-1 text-sm font-semibold text-[#3d7a3a] underline decoration-[#3d7a3a]/60 hover:text-[#2f5f2d]"
+    >
+      [{label}]
+    </a>
+  );
+}
 
 function HighlightedPassage({ fullText, highlight }: { fullText: string; highlight: string }) {
   const idx = fullText.indexOf(highlight);
@@ -27,71 +45,132 @@ export default function App() {
   const [selectedPreset, setSelectedPreset] = useState<string>(PRESET_CASES[0].id);
   const [query, setQuery] = useState<string>(PRESET_CASES[0].query);
   const [result, setResult] = useState<EvaluationResult>(() => evaluateLocally(PRESET_CASES[0].query));
-  const [apiMode, setApiMode] = useState<'local' | 'fastapi'>('local');
+  const [engineMode, setEngineMode] = useState<'fastapi' | 'browser_onnx' | 'local'>('local');
   const [loading, setLoading] = useState(false);
 
-  // Simulador 23 -> 75 municipios
+  // Artículos reales traídos en vivo desde BCN LeyChile vía FastAPI en Render
+  const [liveArticles, setLiveArticles] = useState<NormativeCitation[]>([]);
+  const [bcnStatus, setBcnStatus] = useState<'cargando' | 'vivo' | 'offline'>('cargando');
+
+  // Estado del modelo neuronal ONNX descargado localmente en el navegador del usuario
+  const [onnxLoading, setOnnxLoading] = useState(false);
+  const [onnxProgress, setOnnxProgress] = useState(0);
+  const [onnxStatus, setOnnxStatus] = useState('No descargado todavía (corre en tu computador vía WASM/ONNX)');
+  const [onnxReady, setOnnxReady] = useState(false);
+
+  // Simulador en Pesos Chilenos (CLP)
   const [municipalities, setMunicipalities] = useState<number>(23);
   const [dossiersPerMuni, setDossiersPerMuni] = useState<number>(180);
-  const [localFilterPct, setLocalFilterPct] = useState<number>(58);
+  const [costPerQueryClp, setCostPerQueryClp] = useState<number>(17); // Supuesto configurable en CLP
+  const [localFilterPct, setLocalFilterPct] = useState<number>(38); // Benchmark Jev en Revi (38%)
+
+  useEffect(() => {
+    let active = true;
+    fetch(`${API_BASE}/api/bcn-live`)
+      .then((r) => (r.ok ? r.json() : Promise.reject(new Error('BCN offline'))))
+      .then((data: { fetched_live?: boolean; articles?: NormativeCitation[] }) => {
+        if (!active) return;
+        if (data.fetched_live && Array.isArray(data.articles) && data.articles.length > 0) {
+          setLiveArticles(data.articles);
+          setBcnStatus('vivo');
+        } else {
+          setBcnStatus('offline');
+        }
+      })
+      .catch(() => {
+        if (active) setBcnStatus('offline');
+      });
+    return () => {
+      active = false;
+    };
+  }, []);
+
+  async function handleLoadOnnxModel() {
+    setOnnxLoading(true);
+    try {
+      await loadBrowserNeuralModel((pct, status) => {
+        setOnnxProgress(pct);
+        setOnnxStatus(status);
+      });
+      setOnnxReady(true);
+      setEngineMode('browser_onnx');
+      const corpus = liveArticles.length > 0 ? liveArticles : result.citation ? [result.citation] : [];
+      if (corpus.length > 0) {
+        const res = await evaluateWithBrowserNeuralModel(query, corpus);
+        setResult(res);
+      }
+    } catch {
+      setOnnxStatus('No se pudo cargar ONNX en este navegador; usando FastAPI en Render.');
+    } finally {
+      setOnnxLoading(false);
+    }
+  }
 
   async function runEvaluation(inputQuery: string) {
     setLoading(true);
-    if (API_BASE) {
+    // 1. Si el usuario descargó el modelo neuronal ONNX en su navegador, corre 100% local en su computador
+    if (isBrowserModelReady() && liveArticles.length > 0) {
       try {
-        const res = await fetch(`${API_BASE}/api/evaluate`, {
-          method: 'POST',
-          headers: { 'Content-Type': 'application/json' },
-          body: JSON.stringify({ query: inputQuery }),
-        });
-        if (res.ok) {
-          const data = (await res.json()) as EvaluationResult;
-          setResult(data);
-          setApiMode('fastapi');
-          setLoading(false);
-          return;
-        }
+        const neuralRes = await evaluateWithBrowserNeuralModel(inputQuery, liveArticles);
+        setResult(neuralRes);
+        setEngineMode('browser_onnx');
+        setLoading(false);
+        return;
       } catch {
-        // Fallback automático al motor local calibrado
+        // continúa al backend FastAPI
       }
     }
+
+    // 2. Backend real Python + FastAPI en Render conectado a BCN LeyChile
+    try {
+      const res = await fetch(`${API_BASE}/api/evaluate`, {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ query: inputQuery }),
+      });
+      if (res.ok) {
+        const data = (await res.json()) as EvaluationResult;
+        setResult(data);
+        setEngineMode('fastapi');
+        setLoading(false);
+        return;
+      }
+    } catch {
+      // fallback si Render está despertando
+    }
+
     setResult(evaluateLocally(inputQuery));
-    setApiMode('local');
+    setEngineMode('local');
     setLoading(false);
   }
 
   const sim = useMemo(() => {
     const queriesPerDossier = 8;
     const totalQueries = municipalities * dossiersPerMuni * queriesPerDossier;
-    const llmCostPerQuery = 0.018; // USD promedio con contexto RAG completo
-    const baselineUsd = totalQueries * llmCostPerQuery;
+    const baselineClp = totalQueries * costPerQueryClp;
     const localResolved = Math.round(totalQueries * (localFilterPct / 100));
-    const llmCallsAfter = totalQueries - localResolved;
-    const optimizedUsd = llmCallsAfter * llmCostPerQuery;
-    const monthlySavingsUsd = baselineUsd - optimizedUsd;
+    const optimizedClp = (totalQueries - localResolved) * costPerQueryClp;
+    const monthlySavingsClp = baselineClp - optimizedClp;
     return {
       totalQueries,
       localResolved,
-      baselineClp: Math.round(baselineUsd * CLP_PER_USD),
-      optimizedClp: Math.round(optimizedUsd * CLP_PER_USD),
-      monthlySavingsClp: Math.round(monthlySavingsUsd * CLP_PER_USD),
-      monthlySavingsUsd: Math.round(monthlySavingsUsd),
-      annualSavingsUsd: Math.round(monthlySavingsUsd * 12),
+      baselineClp,
+      optimizedClp,
+      monthlySavingsClp,
+      annualSavingsClp: monthlySavingsClp * 12,
     };
-  }, [municipalities, dossiersPerMuni, localFilterPct]);
+  }, [municipalities, dossiersPerMuni, costPerQueryClp, localFilterPct]);
 
   const agentMarkdown = useMemo(
     () => `# NormaEval — Agent View
 
-- **Propósito:** MVP funcional de screening con modelo de decisión local (<=500M, \`vllm-sr/vela3.1-fast\`), citas RAG verificables subrayadas en fuente y control de alucinaciones para normativa municipal (OGUC / PRC).
-- **Backend real:** Python + FastAPI (\`backend/main.py\`, \`pytest\`, Dockerfile listo para Hugging Face Spaces CPU gratis).
-- **Frontend:** TypeScript + React + Tailwind v4 (\`frontend/\`, Vitest, Cloudflare Workers).
+- **Datos en vivo BCN LeyChile:** ${bcnStatus === 'vivo' ? `${liveArticles.length} artículos oficiales cargados (OGUC 8201 / LGUC 13560)` : 'esperando respuesta de Render'}
+- **Modelo neuronal local en navegador:** ${onnxReady ? `${BROWSER_MODEL_ID} (activo en WASM/ONNX)` : 'disponible para descarga local en navegador'}
 - **Consulta activa:** ${query}
-- **Resultado actual:** Categoría \`${result.category}\` · Confianza \`${Math.round(result.confidence * 100)}%\` · Ruta \`${result.route}\` · Veredicto \`${result.verdict}\`
-- **Simulador actual (${municipalities} municipios, ${localFilterPct}% filtrado local):** Ahorro estimado de $${sim.monthlySavingsUsd.toLocaleString('es-CL')} USD/mes ($${sim.monthlySavingsClp.toLocaleString('es-CL')} CLP/mes).
-- **Autor:** Juan Enriquez Ramos (Bioquímica · Maestría en Biología Computacional, Uniandes · Python, TypeScript, QA e IA).
+- **Resultado:** ${result.route} · ${result.verdict} · Confianza ${Math.round(result.confidence * 100)}%
+- **Simulador (${municipalities} municipios, ${localFilterPct}% ahorro, $${costPerQueryClp} CLP/consulta):** ahorro estimado de $${sim.monthlySavingsClp.toLocaleString('es-CL')} CLP/mes ($${sim.annualSavingsClp.toLocaleString('es-CL')} CLP/año).
 `,
-    [query, result, municipalities, localFilterPct, sim]
+    [bcnStatus, liveArticles.length, onnxReady, query, result, municipalities, localFilterPct, costPerQueryClp, sim]
   );
 
   if (viewMode === 'agent') {
@@ -102,7 +181,7 @@ export default function App() {
             <div>
               <h1 className="text-2xl font-bold text-[#f7f5f0]">NormaEval — Agent View</h1>
               <p className="mt-1 text-base text-[#b8b3a8]">
-                Estado estructurado en Markdown del evaluador RAG y simulador de costos.
+                Resumen estructurado en Markdown con estado BCN en vivo y simulador en CLP.
               </p>
             </div>
             <button
@@ -154,76 +233,104 @@ export default function App() {
           </div>
           <nav className="hidden gap-6 text-base font-medium text-[#6b6862] sm:flex">
             <a href="#inicio" className="hover:text-[#161513]">Inicio</a>
-            <a href="#nudo" className="hover:text-[#161513]">Evaluador</a>
-            <a href="#desenlace" className="hover:text-[#161513]">Ahorro</a>
-            <a href="#conclusion" className="hover:text-[#161513]">Perfil</a>
+            <a href="#nudo" className="hover:text-[#161513]">Switch en vivo</a>
+            <a href="#desenlace" className="hover:text-[#161513]">Ahorro CLP</a>
+            <a href="#conclusion" className="hover:text-[#161513]">Fuentes</a>
           </nav>
         </div>
       </header>
 
       <main className="mx-auto flex max-w-[1440px] flex-col gap-3 p-3">
-        {/* HERO — COLOR SÓLIDO VERDE MUSGO BIPBOP */}
-        <section className="flex min-h-[420px] flex-col items-center justify-center bg-[#3d7a3a] px-6 py-20 text-center text-[#f7f5f0]">
+        {/* HERO */}
+        <section className="flex min-h-[400px] flex-col items-center justify-center bg-[#3d7a3a] px-6 py-20 text-center text-[#f7f5f0]">
           <h1 className="font-heavy-native mx-auto max-w-4xl break-words text-4xl text-[#f7f5f0] sm:text-6xl lg:text-7xl">
-            Filtrar antes del LLM ahorra dinero y frena alucinaciones.
+            Filtrar en local antes del LLM ahorra pesos chilenos y frena alucinaciones.
           </h1>
           <p className="mx-auto mt-6 max-w-2xl text-xl leading-relaxed text-[#e3ebd9]">
-            Un modelo de decisión local (&le;500M) clasifica cada consulta normativa, ancla citas verificables y solo
-            escala al LLM caro cuando hay conflicto real.
+            Switch híbrido conectado en vivo a la API pública de BCN LeyChile con modelo neuronal ONNX ejecutable en
+            tu propio computador.
           </p>
         </section>
 
-        {/* ACTO 1: INICIO */}
+        {/* ACTO 1: INICIO — DATOS REALES CITADOS */}
         <section id="inicio" className="grid grid-cols-1 gap-3 lg:grid-cols-2">
           <div className="flex flex-col justify-center bg-[#f7f5f0] px-8 py-14 sm:px-12">
             <h2 className="font-heavy-native text-4xl text-[#161513] sm:text-5xl">
-              Inicio: escalar de 23 a 100 municipios rompe el costo.
+              Inicio: pasar de 23 a 100 municipios exige bajar el costo por consulta.
             </h2>
             <p className="mt-5 text-lg leading-relaxed text-[#6b6862]">
-              Cuando un asistente municipal pasa de 23 a 100 comunas, mandar cada pregunta de expedientes a un LLM
-              grande multiplica la factura de tokens. Peor aún: si un PRC local contradice la OGUC o el usuario pregunta
-              por un artículo inexistente, el modelo tiende a inventar.
+              Hoy Revi opera en <strong>23 municipalidades</strong> y la CChC fijó la meta de llegar a{' '}
+              <strong>100 municipios a fines de 2027</strong>
+              <Cite href="https://app.ia-revi.cl/" label="ia-revi.cl" />. Enviar cada consulta de permisos directo a un
+              LLM grande dispara el gasto. Por eso las plataformas líderes usan routers híbridos: AWS Bedrock reporta
+              hasta <strong>30% de ahorro</strong>
+              <Cite href="https://aws.amazon.com/bedrock/intelligent-prompt-routing/" label="AWS" />, BipBop reportó{' '}
+              <strong>38% menos costo</strong> con Jev
+              <Cite href="https://bipbop.cl/blog/jevi-jev-bajo-el-38-del-costo-en-revi" label="BipBop" />, y RouteLLM
+              documentó hasta <strong>85% de ahorro</strong> manteniendo 95% de calidad
+              <Cite href="https://www.lmsys.org/blog/2024-07-01-routellm/" label="LMSYS" />.
             </p>
           </div>
 
           <div className="flex flex-col justify-center bg-[#ede9e0] px-8 py-14 sm:px-12">
             <h3 className="text-3xl font-bold tracking-tight text-[#161513]">
-              El principio de screening (de Bioquímica a IA)
+              Innovación sobre vLLM Semantic Router
             </h3>
             <p className="mt-4 text-lg leading-relaxed text-[#161513]">
-              En laboratorio nunca corres el ensayo más caro sobre 100.000 muestras. Primero pasas un{' '}
-              <strong>screening rápido y barato</strong> de alta sensibilidad y solo escalas los casos ambiguos.
+              Inspirado en <strong>vLLM Semantic Router</strong>
+              <Cite href="https://vllm-sr.ai/docs/intro/" label="vllm-sr.ai" /> y modelos on-device como{' '}
+              <strong>MNN-Pocket-0.3B</strong> (173 MB INT4 de Alibaba)
+              <Cite href="https://huggingface.co/taobao-mnn/MNN-Pocket-0.3B" label="HF" />, agregamos dos capas
+              específicas para derecho urbanístico chileno:
             </p>
-            <div className="mt-6 grid grid-cols-2 gap-4 border-t border-[#ddd7c8] pt-6">
-              <div>
-                <div className="font-mono-tabular text-3xl font-bold text-[#3d7a3a]">380M</div>
-                <div className="mt-1 text-base text-[#6b6862]">
-                  Modelo local <code className="font-mono-tabular text-[#161513]">vela3.1-fast</code> en CPU/ONNX ($0/llamada)
-                </div>
-              </div>
-              <div>
-                <div className="font-mono-tabular text-3xl font-bold text-[#b54836]">0</div>
-                <div className="mt-1 text-base text-[#6b6862]">
-                  Respuestas sin cita exacta subrayada en el texto fuente
-                </div>
-              </div>
-            </div>
+            <ul className="mt-4 space-y-2.5 text-base text-[#161513]">
+              <li>
+                <strong>1. Señal de jerarquía normativa y vigencia BCN:</strong> separa LGUC (ley), OGUC (ordenanza) y
+                PRC local consultando la vigencia real en BCN LeyChile
+                <Cite href="https://www.bcn.cl/leychile/navegar?idNorma=8201" label="BCN" />.
+              </li>
+              <li>
+                <strong>2. Guard determinista de citas antes de escalar:</strong> si el modelo local en el navegador
+                confirma el pasaje exacto, responde sin gastar LLM; si hay conflicto normativo, escala.
+              </li>
+            </ul>
           </div>
         </section>
 
-        {/* ACTO 2: NUDO — EVALUADOR INTERACTIVO + CITAS + ORQUESTADOR */}
+        {/* ACTO 2: NUDO — MVP FUNCIONAL EN VIVO (BCN + ONNX LOCAL EN NAVEGADOR) */}
         <section id="nudo" className="grid grid-cols-1 gap-3 lg:grid-cols-12">
           <div className="flex flex-col justify-between bg-[#faf9f5] px-8 py-12 lg:col-span-5 sm:px-10">
             <div>
               <h2 className="font-heavy-native text-4xl text-[#161513]">
-                Nudo: prueba el router local y las citas.
+                Nudo: prueba el switch real con leyes de BCN Chile.
               </h2>
-              <p className="mt-3 text-base leading-relaxed text-[#6b6862]">
-                Elige un caso de prueba o escribe tu propia consulta normativa. El motor evalúa confianza, decide si
-                ahorra la llamada al LLM y ancla la cita.
-              </p>
 
-              <div className="mt-6 flex flex-col gap-2.5">
+              {/* BOTÓN PARA DESCARGAR Y CORRER EL MODELO NEURONAL REAL EN EL COMPUTADOR DEL USUARIO */}
+              <div className="mt-5 border border-[#3d7a3a] bg-[#e3ebd9] p-4">
+                <div className="flex items-center justify-between gap-2">
+                  <span className="font-mono-tabular text-sm font-bold text-[#2f5f2d]">
+                    MODELO NEURONAL LOCAL (TU COMPUTADOR)
+                  </span>
+                  <span className="font-mono-tabular text-sm font-bold text-[#161513]">
+                    {onnxReady ? 'ACTIVO' : `${onnxProgress}%`}
+                  </span>
+                </div>
+                <p className="mt-1 text-sm text-[#161513]">{onnxStatus}</p>
+                <button
+                  type="button"
+                  disabled={onnxLoading || onnxReady}
+                  onClick={() => void handleLoadOnnxModel()}
+                  className="mt-3 w-full bg-[#3d7a3a] px-4 py-2.5 text-sm font-semibold text-[#f7f5f0] hover:bg-[#2f5f2d] disabled:opacity-60"
+                >
+                  {onnxReady
+                    ? 'Modelo ONNX corriendo localmente en tu navegador'
+                    : onnxLoading
+                      ? `Descargando ONNX (${onnxProgress}%)...`
+                      : 'Descargar y activar modelo neuronal local (ONNX)'}
+                </button>
+              </div>
+
+              <div className="mt-5 flex flex-col gap-2">
                 {PRESET_CASES.map((c) => {
                   const active = selectedPreset === c.id;
                   return (
@@ -249,7 +356,7 @@ export default function App() {
                 })}
               </div>
 
-              <div className="mt-6">
+              <div className="mt-5">
                 <label htmlFor="norma-query" className="block text-base font-semibold text-[#161513]">
                   Consulta normativa (editable)
                 </label>
@@ -271,11 +378,27 @@ export default function App() {
               </div>
             </div>
 
-            <div className="mt-6 border-t border-[#ddd7c8] pt-4 text-sm text-[#6b6862]">
-              Motor activo:{' '}
-              <strong className="text-[#161513]">
-                {apiMode === 'fastapi' ? 'FastAPI remoto conectado' : 'Screening local calibrado (misma lógica FastAPI)'}
-              </strong>
+            <div className="mt-6 space-y-1 border-t border-[#ddd7c8] pt-4 text-sm text-[#6b6862]">
+              <div>
+                API BCN LeyChile:{' '}
+                <strong className="text-[#161513]">
+                  {bcnStatus === 'vivo'
+                    ? `${liveArticles.length} artículos reales cargados en vivo`
+                    : bcnStatus === 'cargando'
+                      ? 'Conectando a BCN vía Render...'
+                      : 'Render despertando (usa el botón Evaluar)'}
+                </strong>
+              </div>
+              <div>
+                Motor activo:{' '}
+                <strong className="text-[#161513]">
+                  {engineMode === 'browser_onnx'
+                    ? 'Modelo neuronal ONNX local en tu navegador'
+                    : engineMode === 'fastapi'
+                      ? 'FastAPI remoto en Render + BCN LeyChile'
+                      : 'Fallback local'}
+                </strong>
+              </div>
             </div>
           </div>
 
@@ -308,11 +431,11 @@ export default function App() {
 
               <p className="mt-5 text-lg leading-relaxed text-[#161513]">{result.explanation}</p>
 
-              {/* CITA VERIFICABLE SUBRAYADA */}
+              {/* CITA VERIFICABLE SUBRAYADA DESDE BCN */}
               <div className="mt-6 border border-[#ddd7c8] bg-[#faf9f5] p-6">
                 <div className="flex flex-wrap items-center justify-between gap-2">
                   <span className="font-mono-tabular text-sm font-bold text-[#3d7a3a]">
-                    CITA VERIFICABLE EN FUENTE
+                    TEXTO OFICIAL BCN LEYCHILE (VERIFICABLE)
                   </span>
                   {result.citation && (
                     <a
@@ -321,7 +444,7 @@ export default function App() {
                       rel="noreferrer"
                       className="text-sm font-semibold text-[#3d7a3a] underline hover:text-[#2f5f2d]"
                     >
-                      Abrir norma en LeyChile →
+                      Abrir norma oficial →
                     </a>
                   )}
                 </div>
@@ -340,7 +463,8 @@ export default function App() {
                   </div>
                 ) : (
                   <p className="mt-3 text-base font-medium text-[#b54836]">
-                    Sin respaldo normativo en el corpus. El sistema se abstiene en lugar de inventar un artículo.
+                    Sin respaldo normativo en el corpus oficial BCN. El guard bloquea la respuesta para evitar
+                    alucinaciones.
                   </p>
                 )}
               </div>
@@ -348,7 +472,7 @@ export default function App() {
               {/* TRAZA DEL ORQUESTADOR */}
               <div className="mt-6">
                 <div className="font-mono-tabular text-sm font-bold text-[#6b6862]">
-                  TRAZA DEL ORQUESTADOR (3 PASOS SIN BUCLES)
+                  TRAZA DEL SWITCH SEMÁNTICO (3 PASOS)
                 </div>
                 <div className="mt-3 divide-y divide-[#ddd7c8] border border-[#ddd7c8] bg-[#faf9f5]">
                   {result.orchestrator_trace.map((t) => (
@@ -368,21 +492,47 @@ export default function App() {
           </div>
         </section>
 
-        {/* ACTO 3: DESENLACE — SIMULADOR DE AHORRO 23 -> 100 MUNICIPIOS */}
+        {/* ACTO 3: DESENLACE — SIMULADOR EN PESOS CHILENOS (CLP) CON BENCHMARKS CITADOS */}
         <section id="desenlace" className="grid grid-cols-1 gap-3 lg:grid-cols-2">
           <div className="bg-[#faf9f5] px-8 py-14 sm:px-12">
             <h2 className="font-heavy-native text-4xl text-[#161513]">
-              Desenlace: cuánto ahorra a escala (23 → 100 municipios).
+              Desenlace: impacto en pesos chilenos (23 → 100 municipios).
             </h2>
-            <p className="mt-4 text-lg leading-relaxed text-[#6b6862]">
-              Ajusta el número de municipios y el porcentaje de consultas resueltas por el clasificador local de 380M
-              (costo $0) antes de tocar el LLM grande.
+            <p className="mt-4 text-base leading-relaxed text-[#6b6862]">
+              El costo por consulta en CLP es un <strong>supuesto editable</strong> para simular tu operación. Elige un
+              benchmark real publicado o ajusta los controles:
             </p>
 
-            <div className="mt-8 space-y-6">
+            <div className="mt-4 flex flex-wrap gap-2">
+              <button
+                type="button"
+                onClick={() => setLocalFilterPct(30)}
+                className="border border-[#ddd7c8] bg-[#f7f5f0] px-3 py-1.5 text-sm font-semibold hover:border-[#3d7a3a]"
+              >
+                30% AWS Bedrock
+              </button>
+              <button
+                type="button"
+                onClick={() => setLocalFilterPct(38)}
+                className="border border-[#3d7a3a] bg-[#e3ebd9] px-3 py-1.5 text-sm font-semibold"
+              >
+                38% Jev en Revi
+              </button>
+              <button
+                type="button"
+                onClick={() => setLocalFilterPct(85)}
+                className="border border-[#ddd7c8] bg-[#f7f5f0] px-3 py-1.5 text-sm font-semibold hover:border-[#3d7a3a]"
+              >
+                85% RouteLLM
+              </button>
+            </div>
+
+            <div className="mt-7 space-y-5">
               <div>
                 <div className="flex justify-between text-base font-semibold">
-                  <label htmlFor="munis-range">Municipios activos</label>
+                  <label htmlFor="munis-range">
+                    Municipios activos <Cite href="https://app.ia-revi.cl/" label="ia-revi.cl" />
+                  </label>
                   <span className="font-mono-tabular text-[#3d7a3a]">{municipalities}</span>
                 </div>
                 <input
@@ -398,7 +548,7 @@ export default function App() {
 
               <div>
                 <div className="flex justify-between text-base font-semibold">
-                  <label htmlFor="dossiers-range">Expedientes / mes por municipio</label>
+                  <label htmlFor="dossiers-range">Expedientes / mes por municipio (supuesto)</label>
                   <span className="font-mono-tabular text-[#3d7a3a]">{dossiersPerMuni}</span>
                 </div>
                 <input
@@ -415,14 +565,30 @@ export default function App() {
 
               <div>
                 <div className="flex justify-between text-base font-semibold">
-                  <label htmlFor="filter-range">% resuelto por modelo local (&le;500M)</label>
+                  <label htmlFor="cost-range">Costo por consulta LLM sin filtro (CLP)</label>
+                  <span className="font-mono-tabular text-[#3d7a3a]">${costPerQueryClp} CLP</span>
+                </div>
+                <input
+                  id="cost-range"
+                  type="range"
+                  min={5}
+                  max={50}
+                  value={costPerQueryClp}
+                  onChange={(e) => setCostPerQueryClp(Number(e.target.value))}
+                  className="mt-2 w-full accent-[#3d7a3a]"
+                />
+              </div>
+
+              <div>
+                <div className="flex justify-between text-base font-semibold">
+                  <label htmlFor="filter-range">% resuelto por switch local</label>
                   <span className="font-mono-tabular text-[#3d7a3a]">{localFilterPct}%</span>
                 </div>
                 <input
                   id="filter-range"
                   type="range"
                   min={20}
-                  max={80}
+                  max={85}
                   value={localFilterPct}
                   onChange={(e) => setLocalFilterPct(Number(e.target.value))}
                   className="mt-2 w-full accent-[#3d7a3a]"
@@ -432,23 +598,23 @@ export default function App() {
           </div>
 
           <div className="flex flex-col justify-center bg-[#161513] px-8 py-14 text-[#f7f5f0] sm:px-12">
-            <div className="font-mono-tabular text-base text-[#e3ebd9]">AHORRO MENSUAL ESTIMADO</div>
+            <div className="font-mono-tabular text-base text-[#e3ebd9]">AHORRO MENSUAL ESTIMADO (CLP)</div>
             <div className="font-mono-tabular mt-2 text-5xl font-bold text-[#f7f5f0] sm:text-6xl">
               ${sim.monthlySavingsClp.toLocaleString('es-CL')} CLP
             </div>
             <div className="font-mono-tabular mt-2 text-xl text-[#e3ebd9]">
-              ${sim.monthlySavingsUsd.toLocaleString('es-CL')} USD / mes · ${sim.annualSavingsUsd.toLocaleString('es-CL')} USD / año
+              ${sim.annualSavingsClp.toLocaleString('es-CL')} CLP / año
             </div>
 
             <div className="mt-8 grid grid-cols-2 gap-4 border-t border-[#3a3731] pt-6">
               <div>
-                <div className="text-sm text-[#b8b3a8]">Costo mensual sin filtro</div>
+                <div className="text-sm text-[#b8b3a8]">Gasto mensual sin switch</div>
                 <div className="font-mono-tabular mt-1 text-2xl font-bold text-[#f2dcd4]">
                   ${sim.baselineClp.toLocaleString('es-CL')} CLP
                 </div>
               </div>
               <div>
-                <div className="text-sm text-[#b8b3a8]">Costo mensual con filtro local</div>
+                <div className="text-sm text-[#b8b3a8]">Gasto mensual con switch local</div>
                 <div className="font-mono-tabular mt-1 text-2xl font-bold text-[#e3ebd9]">
                   ${sim.optimizedClp.toLocaleString('es-CL')} CLP
                 </div>
@@ -464,74 +630,60 @@ export default function App() {
           </div>
         </section>
 
-        {/* ACTO 4: CONCLUSIÓN */}
+        {/* ACTO 4: CONCLUSIÓN Y FUENTES APA 7 */}
         <section id="conclusion" className="grid grid-cols-1 gap-3 lg:grid-cols-2">
           <div className="bg-[#f7f5f0] px-8 py-14 sm:px-12">
             <h2 className="font-heavy-native text-4xl text-[#161513]">
-              Conclusión: rigor científico aplicado a ingeniería con agentes.
+              Conclusión: rigor científico aplicado a software e IA.
             </h2>
             <p className="mt-5 text-lg leading-relaxed text-[#6b6862]">
-              Vengo de Bioquímica y Maestría en Biología Computacional (Universidad de los Andes). Construyo software
-              en Python y TypeScript apoyado en agentes de IA, pero verificando cada salida con pruebas automatizadas,
-              métricas de costo y citas comprobables.
+              Vengo de Bioquímica y Maestría en Biología Computacional (Universidad de los Andes). Así como en
+              laboratorio se usa un screening barato antes del ensayo costoso, aquí combinamos un modelo neuronal ONNX
+              local en el navegador + FastAPI conectado a BCN LeyChile para ahorrar dinero y verificar cada cita.
             </p>
           </div>
 
           <div className="flex flex-col justify-center bg-[#ede9e0] px-8 py-14 sm:px-12">
-            <h3 className="text-3xl font-bold text-[#161513]">Qué incluye este repositorio</h3>
-            <ul className="mt-5 space-y-3 text-base text-[#161513]">
+            <h3 className="font-mono-tabular text-base font-bold text-[#3d7a3a]">
+              FUENTES VERIFICADAS (APA 7 · CLICABLES)
+            </h3>
+            <ul className="mt-4 space-y-2.5 text-sm leading-relaxed text-[#161513]">
               <li>
-                <strong>Backend Python + FastAPI:</strong> endpoint <code className="font-mono-tabular">/api/evaluate</code>{' '}
-                desplegado en vivo en Render, con tests <code className="font-mono-tabular">pytest</code> y{' '}
-                <code className="font-mono-tabular">Dockerfile</code>.
+                <a href="https://app.ia-revi.cl/" target="_blank" rel="noreferrer" className="underline decoration-[#3d7a3a]">
+                  Cámara Chilena de la Construcción [CChC]. (2026). <em>Revi — Camino a 100 municipios (23 activos)</em>.
+                </a>
               </li>
               <li>
-                <strong>Frontend TypeScript + React:</strong> citas subrayadas, traza del orquestador, simulador CLP/USD
-                y tests <code className="font-mono-tabular">Vitest</code> en Cloudflare Workers.
+                <a href="https://www.bcn.cl/leychile/navegar?idNorma=8201" target="_blank" rel="noreferrer" className="underline decoration-[#3d7a3a]">
+                  Ministerio de Vivienda y Urbanismo. (1992). <em>Decreto 47: Ordenanza General de Urbanismo y Construcciones (OGUC)</em>. BCN LeyChile.
+                </a>
               </li>
               <li>
-                <strong>Optimización agéntica:</strong> vista <code className="font-mono-tabular">HUMAN | AGENT</code> y{' '}
-                <code className="font-mono-tabular">/llms.txt</code>.
+                <a href="https://www.bcn.cl/leychile/navegar?idNorma=13560" target="_blank" rel="noreferrer" className="underline decoration-[#3d7a3a]">
+                  Ministerio de Vivienda y Urbanismo. (1976). <em>DFL 458: Ley General de Urbanismo y Construcciones (LGUC)</em>. BCN LeyChile.
+                </a>
+              </li>
+              <li>
+                <a href="https://huggingface.co/taobao-mnn/MNN-Pocket-0.3B" target="_blank" rel="noreferrer" className="underline decoration-[#3d7a3a]">
+                  Taobao MNN Team (Alibaba). (2026). <em>MNN-Pocket-0.3B &amp; MNN-Pocket-0.3B-Dec (173 MB INT4)</em>. Hugging Face.
+                </a>
+              </li>
+              <li>
+                <a href="https://vllm-sr.ai/docs/intro/" target="_blank" rel="noreferrer" className="underline decoration-[#3d7a3a]">
+                  vLLM Project. (2026). <em>vLLM Semantic Router — Architecture &amp; System One</em>.
+                </a>
+              </li>
+              <li>
+                <a href="https://www.lmsys.org/blog/2024-07-01-routellm/" target="_blank" rel="noreferrer" className="underline decoration-[#3d7a3a]">
+                  LMSYS Org. (2024). <em>RouteLLM: An Open-Source Framework for Serving and Evaluating LLM Routers</em>.
+                </a>
+              </li>
+              <li>
+                <a href="https://aws.amazon.com/bedrock/intelligent-prompt-routing/" target="_blank" rel="noreferrer" className="underline decoration-[#3d7a3a]">
+                  Amazon Web Services. (2025). <em>Amazon Bedrock Intelligent Prompt Routing</em>.
+                </a>
               </li>
             </ul>
-
-            <div className="mt-6 border-t border-[#ddd7c8] pt-5">
-              <h4 className="font-mono-tabular text-sm font-bold text-[#3d7a3a]">
-                REFERENCIAS VERIFICADAS (APA 7)
-              </h4>
-              <ul className="mt-3 space-y-2.5 text-sm leading-relaxed text-[#6b6862]">
-                <li>
-                  <a
-                    href="https://www.bcn.cl/leychile/navegar?idNorma=8201"
-                    target="_blank"
-                    rel="noreferrer"
-                    className="underline decoration-[#3d7a3a] hover:text-[#161513]"
-                  >
-                    Ministerio de Vivienda y Urbanismo. (1992). <em>Decreto 47: Fija nuevo texto de la Ordenanza General de la Ley General de Urbanismo y Construcciones (OGUC)</em>. Biblioteca del Congreso Nacional de Chile.
-                  </a>
-                </li>
-                <li>
-                  <a
-                    href="https://www.bcn.cl/leychile/navegar?idNorma=13560"
-                    target="_blank"
-                    rel="noreferrer"
-                    className="underline decoration-[#3d7a3a] hover:text-[#161513]"
-                  >
-                    Ministerio de Vivienda y Urbanismo. (1976). <em>Decreto con Fuerza de Ley 458: Aprueba nueva Ley General de Urbanismo y Construcciones (LGUC)</em>. Biblioteca del Congreso Nacional de Chile.
-                  </a>
-                </li>
-                <li>
-                  <a
-                    href="https://huggingface.co/vllm-sr/vela3.1-fast"
-                    target="_blank"
-                    rel="noreferrer"
-                    className="underline decoration-[#3d7a3a] hover:text-[#161513]"
-                  >
-                    vLLM Semantic Router. (2026). <em>vllm-sr/vela3.1-fast (380M decision model)</em> [Modelo]. Hugging Face.
-                  </a>
-                </li>
-              </ul>
-            </div>
           </div>
         </section>
 
@@ -539,9 +691,9 @@ export default function App() {
         <footer className="bg-[#161513] px-8 pt-10 pb-24 text-[#f7f5f0] sm:px-12 sm:pb-20">
           <div className="mx-auto flex max-w-6xl flex-wrap items-center justify-between gap-6">
             <div>
-              <div className="text-lg font-bold">NormaEval · Caso técnico independiente · Juan Enriquez Ramos</div>
+              <div className="text-lg font-bold">NormaEval · MVP técnico independiente · Juan Enriquez Ramos</div>
               <p className="mt-1 text-base text-[#b8b3a8]">
-                Python · TypeScript · FastAPI · QA &amp; AI Evals. Sin afiliación comercial.
+                Python + FastAPI (Render) · TypeScript + ONNX local (Cloudflare) · BCN LeyChile en vivo.
               </p>
             </div>
             <div className="flex flex-wrap gap-4 text-base font-medium">
@@ -554,7 +706,7 @@ export default function App() {
                 LinkedIn
               </a>
               <a
-                href="https://github.com/jdecore"
+                href="https://github.com/jdecore/norma-eval"
                 target="_blank"
                 rel="noreferrer"
                 className="rounded-full bg-[#3d7a3a] px-5 py-2 text-[#f7f5f0] hover:bg-[#2f5f2d]"
@@ -566,7 +718,6 @@ export default function App() {
         </footer>
       </main>
 
-      {/* TOGGLE HUMAN | AGENT EN ESQUINA INFERIOR DERECHA (CLOUDFLARE) */}
       <div className="fixed right-5 bottom-5 z-50 flex rounded-full border border-[#ddd7c8] bg-[#faf9f5] p-1 shadow-md">
         <button
           type="button"
