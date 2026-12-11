@@ -298,13 +298,22 @@ export default function App() {
     setLoading(false);
   }
 
-  async function handleTestLiveMcp() {
+  async function handleTestLiveMcp(mode: 'list' | 'call' = 'list') {
     setMcpLoading(true);
     try {
+      const payload =
+        mode === 'list'
+          ? { jsonrpc: '2.0', id: 1, method: 'tools/list', params: {} }
+          : {
+              jsonrpc: '2.0',
+              id: 2,
+              method: 'tools/call',
+              params: { name: 'consultar_norma_bcn', arguments: { dominio: 'DGA_AGUAS' } },
+            };
       const res = await fetch(`${API_BASE}/mcp`, {
         method: 'POST',
         headers: { 'Content-Type': 'application/json' },
-        body: JSON.stringify({ jsonrpc: '2.0', id: 1, method: 'tools/list', params: {} }),
+        body: JSON.stringify(payload),
       });
       const json = await res.json();
       setMcpResponse(JSON.stringify(json, null, 2));
@@ -336,7 +345,11 @@ export default function App() {
     };
   }, [municipalities, dossiersPerMuni, selectedModel, localFilterPct]);
 
-  const mcpSnippet = `{
+  const mcpSnippet = `# Claude Code (1 comando):
+claude mcp add --transport http norma-eval-bcn "${API_BASE}/mcp"
+
+# Cursor / Antigravity (mcp_config.json):
+{
   "mcpServers": {
     "norma-eval-bcn": {
       "url": "${API_BASE}/mcp"
@@ -862,10 +875,18 @@ export default function App() {
               <button
                 type="button"
                 disabled={mcpLoading}
-                onClick={() => void handleTestLiveMcp()}
+                onClick={() => void handleTestLiveMcp('list')}
                 className="bg-[#3d7a3a] px-5 py-3 text-base font-semibold text-[#f7f5f0] hover:bg-[#2f5f2d] disabled:opacity-60"
               >
-                {mcpLoading ? 'Consultando /mcp...' : 'Probar MCP en vivo (tools/list)'}
+                {mcpLoading ? 'Consultando /mcp...' : 'Probar tools/list'}
+              </button>
+              <button
+                type="button"
+                disabled={mcpLoading}
+                onClick={() => void handleTestLiveMcp('call')}
+                className="bg-[#161513] px-5 py-3 text-base font-semibold text-[#f7f5f0] hover:bg-[#3d7a3a] disabled:opacity-60"
+              >
+                Ejecutar consultar_norma_bcn (DGA)
               </button>
               <button
                 type="button"
@@ -876,7 +897,7 @@ export default function App() {
                 }}
                 className="border border-[#161513] bg-[#faf9f5] px-5 py-3 text-base font-semibold text-[#161513] hover:bg-[#161513] hover:text-[#f7f5f0]"
               >
-                {copiedMcp ? 'Configuración copiada' : 'Copiar configuración MCP'}
+                {copiedMcp ? 'Copiado' : 'Copiar comando MCP'}
               </button>
             </div>
           </div>
