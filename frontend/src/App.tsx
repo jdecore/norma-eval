@@ -115,21 +115,21 @@ const LOCAL_STACK_TABLE = [
     task: 'Clasificar archivos PDF y filtrar chunks RAG',
     model: 'vllm-sr/vela3.1-fast (380M) o MNN-Pocket-0.3B-Dec (173 MB)',
     hardware: 'CPU estándar (4 vCPU, 2 GB RAM · sin GPU)',
-    impact: 'Evita enviar 43% de tokens irrelevantes a Google Cloud',
-    url: 'https://huggingface.co/taobao-mnn/MNN-Pocket-0.3B',
+    impact: 'BipBop midió 43% menos tokens de entrada en 20 consultas de Puerto Varas con filtrado previo',
+    url: 'https://bipbop.cl/blog/jevi-jev-bajo-el-38-del-costo-en-revi',
   },
   {
     task: 'Enrutar dominio (DOM vs. DGA vs. Conflicto)',
     model: 'fastino/GLiDE-0.4B (395M)',
     hardware: 'GPU chica (<2 GB VRAM, ej. L4/T4) o CPU',
-    impact: 'Reduce de 50 tools planas a 10 tools del dominio activo',
+    impact: 'Agrupa herramientas por dominio antes de pasarlas al LLM',
     url: 'https://huggingface.co/fastino/GLiDE-0.4B',
   },
   {
     task: 'Conflictos legales complejos (PRC vs. OGUC)',
     model: 'Gemini 4 Neon / Hydrogen (Google Cloud)',
-    hardware: 'API Vertex AI (solo 20–40% de los casos)',
-    impact: 'Solo pagas LLM grande cuando hay ambigüedad real',
+    hardware: 'API Vertex AI',
+    impact: 'Se invoca solo cuando el router detecta ambigüedad o conflicto normativo',
     url: 'https://aistudio.google.com/docs/models/gemini-4-neon',
   },
 ];
@@ -587,8 +587,7 @@ export default function App() {
                     ${sim.costPerQueryClp} CLP
                   </div>
                   <p className="mt-2 text-base text-[#6b6862]">
-                    Envía <strong>50 tools</strong> y <strong>{result.raw_tokens_est} tokens</strong> directo a{' '}
-                    {selectedModel.name}.
+                    Envía las <strong>50 tools</strong> y el contexto completo directo a {selectedModel.name}.
                   </p>
                 </div>
 
@@ -599,8 +598,8 @@ export default function App() {
                   </div>
                   <p className="mt-2 text-base text-[#161513]">
                     {result.saved_llm_call
-                      ? `Resuelto local (${result.tools_after} tools, ${result.compressed_tokens_est} tokens JSON) en ${result.latency_ms} ms.`
-                      : `Conflicto real: escala a ${selectedModel.name} solo con ${result.tools_after} tools.`}
+                      ? `Resuelto local (${result.tools_after} tools activas) en ${result.latency_ms} ms.`
+                      : `Conflicto real: escala a ${selectedModel.name} con ${result.tools_after} tools.`}
                   </p>
                 </div>
               </div>
@@ -729,7 +728,6 @@ export default function App() {
               {[
                 { pct: 30, label: '30% AWS Bedrock' },
                 { pct: 38, label: '38% Jev en Revi' },
-                { pct: 85, label: '85% RouteLLM' },
               ].map((b) => (
                 <button
                   key={b.pct}
@@ -793,8 +791,8 @@ export default function App() {
                 <input
                   id="filter-range"
                   type="range"
-                  min={20}
-                  max={85}
+                  min={15}
+                  max={50}
                   value={localFilterPct}
                   onChange={(e) => setLocalFilterPct(Number(e.target.value))}
                   className="mt-2 w-full accent-[#3d7a3a]"
