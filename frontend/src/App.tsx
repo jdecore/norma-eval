@@ -171,6 +171,8 @@ export default function App() {
   const [hasRun, setHasRun] = useState<boolean>(false);
   const [engineMode, setEngineMode] = useState<'fastapi' | 'browser_onnx' | 'local'>('local');
   const [loading, setLoading] = useState(false);
+  const [demoError, setDemoError] = useState<string | null>(null);
+  const [liveLog, setLiveLog] = useState<string[]>([]);
 
   const [onnxLoading, setOnnxLoading] = useState(false);
   const [onnxProgress, setOnnxProgress] = useState(0);
@@ -216,8 +218,15 @@ export default function App() {
     };
   }, []);
 
+  function appendLog(msg: string) {
+    const ts = new Date().toISOString().slice(11, 23);
+    setLiveLog((prev) => [...prev.slice(-4), `[${ts}] ${msg}`]);
+  }
+
   async function handleLoadOnnx() {
     setOnnxLoading(true);
+    setDemoError(null);
+    appendLog(`Iniciando descarga ONNX (${BROWSER_MODEL_ID}) vía proxy Render...`);
     try {
       await loadBrowserNeuralModel(API_BASE, (pct, status) => {
         setOnnxProgress(pct);
@@ -225,6 +234,7 @@ export default function App() {
       });
       setOnnxReady(true);
       setEngineMode('browser_onnx');
+      appendLog('Modelo ONNX cargado en memoria local del navegador.');
       const current = SAMPLE_PDFS.find((s) => s.id === selectedPdf) ?? SAMPLE_PDFS[0];
       const corpus = liveArticles.length > 0 ? liveArticles : result.citation ? [result.citation] : [];
       if (corpus.length > 0) {
@@ -237,9 +247,13 @@ export default function App() {
         };
         setResult(neural);
         setHasRun(true);
+        appendLog(`Inferencia ONNX lista en ${neural.latency_ms} ms (similitud ${Math.round(neural.confidence * 100)}%).`);
       }
-    } catch {
-      setOnnxStatus('Render está despertando; vuelve a pulsar en unos segundos.');
+    } catch (err) {
+      const msg = err instanceof Error ? err.message : 'Error al descargar modelo ONNX desde Render.';
+      setOnnxStatus(msg);
+      setDemoError(`Error ONNX: ${msg}`);
+      appendLog(`ERROR ONNX: ${msg}`);
     } finally {
       setOnnxLoading(false);
     }
@@ -249,9 +263,11 @@ export default function App() {
     setSelectedPdf(sample.id);
     setHasRun(true);
     setLoading(true);
+    setDemoError(null);
 
     if (isBrowserModelReady() && liveArticles.length > 0) {
       try {
+        appendLog(`Ejecutando inferencia ONNX local sobre ${sample.filename}...`);
         const neural = (await evaluateWithBrowserNeuralModel(sample.query, liveArticles)) as FullEvaluation;
         neural.pdf_meta = {
           filename: sample.filename,
@@ -261,45 +277,45 @@ export default function App() {
         };
         setResult(neural);
         setEngineMode('browser_onnx');
+        appendLog(`ONNX local respondió en ${neural.latency_ms} ms → ${neural.domain} (${neural.verdict}).`);
         setLoading(false);
         return;
-      } catch {
-        // continúa a FastAPI
+      } catch (err) {
+        const msg = err instanceof Error ? err.message : 'Error en inferencia ONNX local.';
+        setDemoError(`Error ONNX: ${msg}`);
+        appendLog(`ERROR ONNX: ${msg}`);
+        setLoading(false);
+        return;
       }
     }
 
     try {
+      appendLog(`POST ${API_BASE}/api/evaluate (${sample.filename})...`);
       const res = await fetch(`${API_BASE}/api/evaluate`, {
         method: 'POST',
         headers: { 'Content-Type': 'application/json' },
         body: JSON.stringify({ query: sample.query }),
       });
-      if (res.ok) {
-        const data = (await res.json()) as FullEvaluation;
-        data.pdf_meta = {
-          filename: sample.filename,
-          pages: 1,
-          chars_extracted: sample.query.length,
-          preview: sample.query,
-        };
-        setResult(data);
-        setEngineMode('fastapi');
-        setLoading(false);
-        return;
+      if (!res.ok) {
+        throw new Error(`HTTP ${res.status} desde FastAPI Render`);
       }
-    } catch {
-      // Fallback local si Render está despertando
+      const data = (await res.json()) as FullEvaluation;
+      data.pdf_meta = {
+        filename: sample.filename,
+        pages: 1,
+        chars_extracted: sample.query.length,
+        preview: sample.query,
+      };
+      setResult(data);
+      setEngineMode('fastapi');
+      appendLog(`FastAPI Render respondió HTTP 200 en ${data.latency_ms} ms → ${data.domain}.`);
+    } catch (err) {
+      const msg = err instanceof Error ? err.message : 'No se pudo conectar al backend FastAPI en Render.';
+      setDemoError(`Error en vivo: ${msg}`);
+      appendLog(`ERROR API: ${msg}`);
+    } finally {
+      setLoading(false);
     }
-    const fallback = evaluateLocally(sample.query) as FullEvaluation;
-    fallback.pdf_meta = {
-      filename: sample.filename,
-      pages: 1,
-      chars_extracted: sample.query.length,
-      preview: sample.query,
-    };
-    setResult(fallback);
-    setEngineMode('local');
-    setLoading(false);
   }
 
   async function handleTestLiveMcp(mode: 'list' | 'call' = 'list') {
@@ -779,6 +795,18 @@ claude mcp add --transport http norma-eval-bcn "${API_BASE}/mcp"
             className="flex flex-col justify-between bg-[#f7f5f0] px-8 py-12 lg:col-span-7 sm:px-10"
           >
             <div>
+              {demoError && (
+                <div className="mb-4 border-2 border-[#b54836] bg-[#f2dcd4] px-4 py-3 text-base font-bold text-[#b54836]">
+                  {demoError}
+                </div>
+              )}
+
+              {liveLog.length > 0 && (
+                <pre className="font-mono-tabular mb-4 overflow-x-auto border border-[#3a3731] bg-[#161513] p-3 text-xs leading-relaxed text-[#e3ebd9]">
+                  {liveLog.join('\n')}
+                </pre>
+              )}
+
               {loading && (
                 <div className="mb-4 border border-[#3d7a3a] bg-[#e3ebd9] px-4 py-3 text-base font-semibold text-[#161513]">
                   Procesando PDF en FastAPI y verificando en BCN LeyChile...
