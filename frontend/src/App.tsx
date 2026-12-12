@@ -148,6 +148,39 @@ function Cite({ href, label }: { href: string; label: string }) {
   );
 }
 
+function DomainShape({ domain }: { domain: EvaluationResult['domain'] }) {
+  if (domain === 'DGA_AGUAS') {
+    return (
+      <svg className="h-9 w-9 shrink-0" viewBox="0 0 36 36" fill="none" aria-hidden="true">
+        <circle cx="18" cy="18" r="17" fill="#e3ebd9" stroke="#3d7a3a" strokeWidth="2" />
+        <path d="M18 9C18 9 11 16.5 11 21C11 24.9 14.1 28 18 28C21.9 28 25 24.9 25 21C25 16.5 18 9 18 9Z" fill="#3d7a3a" />
+      </svg>
+    );
+  }
+  if (domain === 'CONFLICTO_NORMATIVO') {
+    return (
+      <svg className="h-9 w-9 shrink-0" viewBox="0 0 36 36" fill="none" aria-hidden="true">
+        <polygon points="18,3 33,31 3,31" fill="#ede9e0" stroke="#161513" strokeWidth="2" />
+        <path d="M18 13V21M18 25H18.01" stroke="#161513" strokeWidth="2.5" strokeLinecap="round" />
+      </svg>
+    );
+  }
+  if (domain === 'FUERA_DE_DOMINIO') {
+    return (
+      <svg className="h-9 w-9 shrink-0" viewBox="0 0 36 36" fill="none" aria-hidden="true">
+        <polygon points="11,3 25,3 33,11 33,25 25,33 11,33 3,25 3,11" fill="#f2dcd4" stroke="#b54836" strokeWidth="2" />
+        <path d="M13 13L23 23M23 13L13 23" stroke="#b54836" strokeWidth="2.5" strokeLinecap="round" />
+      </svg>
+    );
+  }
+  return (
+    <svg className="h-9 w-9 shrink-0" viewBox="0 0 36 36" fill="none" aria-hidden="true">
+      <rect x="3" y="3" width="30" height="30" rx="6" fill="#e3ebd9" stroke="#3d7a3a" strokeWidth="2" />
+      <path d="M11 25V14L18 10L25 14V25M15 25V19H21V25" stroke="#2f5f2d" strokeWidth="2" strokeLinejoin="round" />
+    </svg>
+  );
+}
+
 function HighlightedPassage({ fullText, highlight }: { fullText: string; highlight: string }) {
   const idx = fullText.indexOf(highlight);
   if (idx === -1) return <p className="text-base leading-relaxed text-[#161513]">{fullText}</p>;
@@ -823,14 +856,17 @@ claude mcp add --transport http norma-eval-bcn "${API_BASE}/mcp"
                   </p>
                 </div>
               ) : (
-                <>
+                <div key={`${selectedPdf}-${result.domain}-${result.latency_ms}`} className="animate-panel-enter">
                   {/* PROCESO EN TIEMPO REAL DEL MODELO */}
                   <div className="border border-[#ddd7c8] bg-[#faf9f5] p-5">
                 <div className="flex flex-wrap items-center justify-between gap-2 border-b border-[#ddd7c8] pb-3">
-                  <div>
-                    <div className="text-sm font-bold text-[#3d7a3a]">Proceso en tiempo real del modelo</div>
-                    <div className="font-mono-tabular mt-0.5 text-base font-bold text-[#161513]">
-                      {result.model_id} · {result.latency_ms} ms
+                  <div className="flex items-center gap-3">
+                    <DomainShape domain={result.domain} />
+                    <div>
+                      <div className="text-sm font-bold text-[#3d7a3a]">Proceso en tiempo real del modelo</div>
+                      <div className="font-mono-tabular mt-0.5 text-base font-bold text-[#161513]">
+                        {result.model_id} · {result.latency_ms} ms
+                      </div>
                     </div>
                   </div>
                   <span
@@ -907,7 +943,7 @@ claude mcp add --transport http norma-eval-bcn "${API_BASE}/mcp"
                   </p>
                 )}
               </div>
-                </>
+                </div>
               )}
             </div>
           </div>
