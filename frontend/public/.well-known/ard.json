@@ -1,0 +1,18 @@
+{
+  "schema_version": "1.0",
+  "name": "NormaEval",
+  "description": "Router normativo local y servidor MCP conectado en vivo a BCN LeyChile (OGUC y Código de Aguas).",
+  "url": "https://norma-eval.j-enriquezr.workers.dev/",
+  "resources": [
+    {
+      "type": "mcp",
+      "name": "norma-eval-bcn",
+      "url": "https://norma-eval.onrender.com/mcp",
+      "transport": "streamable-http"
+    },
+    {
+      "type": "llms-txt",
+      "url": "https://norma-eval.j-enriquezr.workers.dev/llms.txt"
+    }
+  ]
+}

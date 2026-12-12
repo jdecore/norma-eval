@@ -232,6 +232,8 @@ export default function App() {
 
   useEffect(() => {
     let active = true;
+    // Despertar el backend FastAPI en Render apenas entra el usuario
+    fetch(`${API_BASE}/api/health`).catch(() => {});
     fetch(`${API_BASE}/api/bcn-live`)
       .then((r) => (r.ok ? r.json() : Promise.reject(new Error('BCN offline'))))
       .then((data: { fetched_live?: boolean; articles?: NormativeCitation[] }) => {
@@ -419,13 +421,12 @@ claude mcp add --transport http norma-eval-bcn "${API_BASE}/mcp"
   const agentMarkdown = useMemo(
     () => `# NormaEval — Agent View
 
-- **Servidor MCP en vivo (Streamable HTTP):** \`${API_BASE}/mcp\`
-- **Endpoint PDF en vivo:** \`POST ${API_BASE}/api/analyze-pdf\`
-- **API BCN LeyChile:** ${bcnStatus === 'vivo' ? `${liveArticles.length} artículos oficiales en vivo (OGUC 8201 / Código de Aguas 5605)` : 'esperando Render'}
-- **Documento activo:** ${result.pdf_meta?.filename ?? SAMPLE_PDFS[0].filename}
-- **Resultado:** Dominio \`${result.domain}\` · Ruta \`${result.route}\` · Costo con router: ${result.saved_llm_call ? '$0 CLP' : `$${sim.costPerQueryClp} CLP`}
+- **1. Problema:** 4,3M tokens de entrada vs. 45k salida en Revi + ~30% tokens en Claude 4.7+ (23 → 100 municipios). Cuellos de botella: 50 tools (4/10), poda subagentes (21/45 vs 24/45) y DGA Celeste.
+- **2. Solución (Apache-2.0 en español):** Pequeño \`vllm-sr/vela3.1-pico-380m\` (381M, ~1 GB RAM CPU), Mediano \`Qwen/Qwen3.5-4B\` (~4–5 GB), Grande \`google/gemma-4-12B-it\` (~8–10 GB). Simulador actual (${municipalities} municipios, ${selectedModel.name}, ${localFilterPct}% ahorro): $${sim.monthlySavingsClp.toLocaleString('es-CL')} CLP/mes.
+- **3. Prueba en vivo:** ONNX local (\`${BROWSER_MODEL_ID}\`) + FastAPI Render + BCN LeyChile (${bcnStatus === 'vivo' ? `${liveArticles.length} artículos en vivo` : 'despertando'}).
+- **4. Integración MCP en vivo:** \`${API_BASE}/mcp\` (tools: \`consultar_norma_bcn\`, \`clasificar_expediente\`, \`estimar_ahorro_gcp\`).
 `,
-    [bcnStatus, liveArticles.length, result, sim.costPerQueryClp]
+    [municipalities, selectedModel.name, localFilterPct, sim.monthlySavingsClp, bcnStatus, liveArticles.length]
   );
 
   if (viewMode === 'agent') {
@@ -501,7 +502,7 @@ claude mcp add --transport http norma-eval-bcn "${API_BASE}/mcp"
           <h1 className="font-heavy-native mx-auto max-w-4xl break-words text-4xl text-[#f7f5f0] sm:text-6xl lg:text-7xl">
             El costo de IA sube por los tokens de entrada. Los modelos locales son la salida.
           </h1>
-          <p className="mx-auto mt-4 max-w-2xl text-xl leading-relaxed text-[#e3ebd9]">
+          <p className="mx-auto mt-4 max-w-2xl text-xl leading-relaxed text-[#ffffff]">
             4,3M tokens de entrada vs. 45k de salida en Revi + ~30% extra en Claude 4.7+. Solución con modelos locales
             y BCN LeyChile en vivo.
           </p>
@@ -658,7 +659,7 @@ claude mcp add --transport http norma-eval-bcn "${API_BASE}/mcp"
                       }`}
                     >
                       <div>{m.name}</div>
-                      <div className="font-mono-tabular text-sm opacity-85">
+                      <div className="font-mono-tabular text-sm text-[#ffffff]">
                         ${m.inputPerMTok}/${m.outputPerMTok}
                       </div>
                     </button>
@@ -1079,8 +1080,9 @@ claude mcp add --transport http norma-eval-bcn "${API_BASE}/mcp"
             </div>
             <div className="mt-5 border-t border-[#3a3731] pt-4 text-sm text-[#b8b3a8]">
               <strong className="text-[#f7f5f0]">Prueba este prompt en Claude / ChatGPT / Antigravity:</strong>{' '}
-              “Usa NormaEval para clasificar un expediente de traslado de aguas DGA (Art. 163) y dime qué norma oficial
-              de BCN LeyChile aplica.”
+              “Usa el conector NormaEval para ejecutar <code className="text-[#f7f5f0]">clasificar_expediente</code>{' '}
+              sobre una solicitud de traslado de derechos de agua DGA (Art. 163), dime qué tools activó y muéstrame el
+              texto oficial de BCN LeyChile.”
             </div>
           </div>
         </section>

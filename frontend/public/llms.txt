@@ -1,12 +1,14 @@
 # NormaEval
 
-> MVP técnico independiente de screening local (<=500M, vllm-sr/vela3.1-fast), citas RAG verificables subrayadas en fuente y control de alucinaciones para normativa municipal (OGUC / PRC).
+> Router híbrido de modelos locales (ONNX en navegador + FastAPI Python) conectado en vivo a BCN LeyChile y expuesto vía servidor MCP HTTP.
 
-## Arquitectura
-- Backend: Python + FastAPI (`/api/health`, `/api/evaluate`, tests `pytest`, Dockerfile para Hugging Face Spaces CPU gratis).
-- Frontend: TypeScript + React + Tailwind v4 (`Vitest`, Cloudflare Workers).
+## Recursos y Endpoints
+- [Web interactiva NormaEval](https://norma-eval.j-enriquezr.workers.dev/)
+- [Servidor MCP HTTP en vivo](https://norma-eval.onrender.com/mcp)
+- [API BCN LeyChile en vivo](https://norma-eval.onrender.com/api/bcn-live)
+- [Repositorio fuente en GitHub](https://github.com/jdecore/norma-eval)
 
-## Autor
-- Juan Enriquez Ramos — Bioquímica y Maestría en Biología Computacional (Universidad de los Andes).
-- GitHub: https://github.com/jdecore
-- LinkedIn: https://www.linkedin.com/in/juan-enriquez-ramos/
+## Fuentes Oficiales Verificadas
+- [OGUC — Decreto 47 (BCN LeyChile)](https://www.bcn.cl/leychile/navegar?idNorma=8201)
+- [Código de Aguas — DFL 1122 (BCN LeyChile)](https://www.bcn.cl/leychile/navegar?idNorma=5605)
+- [Revi CChC (23 a 100 municipios)](https://app.ia-revi.cl/)
