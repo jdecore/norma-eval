@@ -45,6 +45,9 @@ export async function loadBrowserNeuralModel(
   mod.env.allowLocalModels = false;
   mod.env.remoteHost = `${apiBase.replace(/\/$/, '')}/api/hf-proxy/`;
 
+  const fileProgress = new Map<string, { loaded: number; total: number }>();
+  let maxPct = 5;
+
   const extractor = await mod.pipeline('feature-extraction', BROWSER_MODEL_ID, {
     dtype: 'q8',
     progress_callback: (info: {
@@ -54,16 +57,28 @@ export async function loadBrowserNeuralModel(
       total?: number;
       file?: string;
     }) => {
-      if (typeof info.progress === 'number') {
-        const pct = Math.min(99, Math.max(1, Math.round(info.progress)));
-        const mbLoaded = typeof info.loaded === 'number' ? (info.loaded / 1048576).toFixed(1) : null;
-        const mbTotal = typeof info.total === 'number' ? (info.total / 1048576).toFixed(1) : null;
-        const sizeLabel = mbLoaded && mbTotal ? ` · ${mbLoaded}/${mbTotal} MB` : '';
-        onProgress?.(pct, `Descargando ${info.file ?? 'pesos ONNX'} (${pct}%${sizeLabel})`);
-      } else if (info.status === 'initiate' && info.file) {
-        onProgress?.(8, `Conectando ${info.file}...`);
-      } else if (info.status === 'ready') {
+      if (info.status === 'ready') {
+        maxPct = 100;
         onProgress?.(100, 'Modelo neuronal ONNX activo localmente en tu computador');
+        return;
+      }
+      if (info.file && typeof info.loaded === 'number' && typeof info.total === 'number' && info.total > 0) {
+        fileProgress.set(info.file, { loaded: info.loaded, total: info.total });
+        let sumLoaded = 0;
+        let sumTotal = 0;
+        for (const v of fileProgress.values()) {
+          sumLoaded += v.loaded;
+          sumTotal += v.total;
+        }
+        const pct = Math.min(99, Math.max(maxPct, Math.round((sumLoaded / sumTotal) * 100)));
+        maxPct = pct;
+        const mbLoaded = (sumLoaded / 1048576).toFixed(1);
+        const mbTotal = (sumTotal / 1048576).toFixed(1);
+        onProgress?.(pct, `Descargando ${info.file} (${pct}% · ${mbLoaded}/${mbTotal} MB)`);
+      } else if (typeof info.progress === 'number') {
+        const pct = Math.min(99, Math.max(maxPct, Math.round(info.progress)));
+        maxPct = pct;
+        onProgress?.(pct, `Descargando ${info.file ?? 'pesos ONNX'} (${pct}%)`);
       }
     },
   });
